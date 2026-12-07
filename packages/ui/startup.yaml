@@ -1,0 +1,109 @@
+# Crow - Main graphical interface
+# Version: 0.1.0-dev
+
+lvgl:
+  displays:
+    - my_display
+
+  buffer_size: 50%
+  page_wrap: true
+
+  pages:
+    # LIGHTING
+    - id: crow_page_light
+      bg_color: 0x101216
+
+      widgets:
+        - label:
+            align: CENTER
+            y: -150
+            text: "CROW"
+            text_font: montserrat_24
+            text_color: 0x808080
+
+        - label:
+            align: CENTER
+            y: -45
+            text: "\uF0EB"
+            text_font: montserrat_48
+            text_color: 0xEAB308
+
+        - label:
+            align: CENTER
+            y: 45
+            text: "Éclairage"
+            text_font: montserrat_36
+            text_color: 0xFFFFFF
+
+        - label:
+            align: CENTER
+            y: 130
+            text: "1 / 3"
+            text_font: montserrat_20
+            text_color: 0x808080
+
+    # HEATING
+    - id: crow_page_climate
+      bg_color: 0x101216
+
+      widgets:
+        - label:
+            align: CENTER
+            y: -150
+            text: "CROW"
+            text_font: montserrat_24
+            text_color: 0x808080
+
+        - label:
+            align: CENTER
+            y: -45
+            text: "\uF293"
+            text_font: montserrat_48
+            text_color: 0xF97316
+
+        - label:
+            align: CENTER
+            y: 45
+            text: "Chauffage"
+            text_font: montserrat_36
+            text_color: 0xFFFFFF
+
+        - label:
+            align: CENTER
+            y: 130
+            text: "2 / 3"
+            text_font: montserrat_20
+            text_color: 0x808080
+
+    # ALARM
+    - id: crow_page_alarm
+      bg_color: 0x101216
+
+      widgets:
+        - label:
+            align: CENTER
+            y: -150
+            text: "CROW"
+            text_font: montserrat_24
+            text_color: 0x808080
+
+        - label:
+            align: CENTER
+            y: -45
+            text: "\uF033"
+            text_font: montserrat_48
+            text_color: 0xEF4444
+
+        - label:
+            align: CENTER
+            y: 45
+            text: "Alarme"
+            text_font: montserrat_36
+            text_color: 0xFFFFFF
+
+        - label:
+            align: CENTER
+            y: 130
+            text: "3 / 3"
+            text_font: montserrat_20
+            text_color: 0x808080

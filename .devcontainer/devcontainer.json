@@ -28,5 +28,8 @@
       }
     }
   },
-  "postCreateCommand": "esphome version && git --version"
+  "postCreateCommand": "esphome version && git --version",
+  "features": {
+    "ghcr.io/anthropics/devcontainer-features/claude-code:1.0": {}
+  }
 }

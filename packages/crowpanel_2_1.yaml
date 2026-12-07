@@ -263,8 +263,14 @@ sensor:
     resolution: 1
     on_clockwise:
       - logger.log: "Crow: clockwise"
+      - lvgl.page.next:
+          animation: MOVE_LEFT
+          time: 150ms
     on_anticlockwise:
       - logger.log: "Crow: anticlockwise"
+      - lvgl.page.previous:
+          animation: MOVE_RIGHT
+          time: 150ms
 
 # Rotary encoder button
 binary_sensor:
