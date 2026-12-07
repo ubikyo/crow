@@ -64,6 +64,7 @@ crow_light:
         - name: "Lampadaire"
           entity_id: light.salon_lampadaire
           icon: mdi:floor-lamp
+          dimmable: true
     - name: "Cuisine"
       icon: mdi:silverware-fork-knife
       entities:

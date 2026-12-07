@@ -3,6 +3,19 @@
 ## [Unreleased]
 
 ### Ajouté
+- Interrupteur graphique ON/OFF sous le titre pour les lumières (état confirmé, grisé
+  pendant l'envoi).
+- Curseur rotatif de luminosité (`dimmable: true`) : arc 270°, ±5 %, envoi temporisé
+  `light.turn_on brightness_pct`, appui court = allumer/éteindre, appui long = retour.
+- Moteur : mode réglage générique (`ItemDelegate::has_control`, `control_*`), `ItemState`
+  (texte ou interrupteur), widgets `toggle` et `arc` dans la vue.
+
+### Modifié
+- En-tête remonté au milieu de l'espace au-dessus du disque (y = 58), largeur limitée.
+- Disque 176 px, titre y = 300, interrupteur y = 372, pagination y = 425.
+
+
+### Ajouté
 - Module `crow_light` : catégorie Éclairage > pièces > lumières, abonnement aux états
   Home Assistant, appui court = `homeassistant.turn_on` / `turn_off` selon l'état confirmé,
   « Envoi… » jusqu'à confirmation (5 s), commandes désactivées si état inconnu,

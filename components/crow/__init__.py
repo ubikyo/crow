@@ -38,6 +38,10 @@ CONF_ICON = "icon"
 CONF_TITLE = "title"
 CONF_PAGER = "pager"
 CONF_STATE = "state"
+CONF_TOGGLE = "toggle"
+CONF_TOGGLE_TEXT = "toggle_text"
+CONF_TOGGLE_KNOB = "toggle_knob"
+CONF_ARC = "arc"
 CONF_ICON_FONT = "icon_font"
 CONF_TEXT_FONTS = "text_fonts"
 CONF_ITEMS = "items"
@@ -95,6 +99,10 @@ VIEW_SCHEMA = cv.Schema(
         cv.Required(CONF_TITLE): cv.use_id(lv_obj_t),
         cv.Required(CONF_PAGER): cv.use_id(lv_obj_t),
         cv.Optional(CONF_STATE): cv.use_id(lv_obj_t),
+        cv.Inclusive(CONF_TOGGLE, "toggle"): cv.use_id(lv_obj_t),
+        cv.Inclusive(CONF_TOGGLE_TEXT, "toggle"): cv.use_id(lv_obj_t),
+        cv.Inclusive(CONF_TOGGLE_KNOB, "toggle"): cv.use_id(lv_obj_t),
+        cv.Optional(CONF_ARC): cv.use_id(lv_obj_t),
         # Used only at validation time, to check that every glyph is compiled
         cv.Optional(CONF_ICON_FONT): cv.string_strict,
         cv.Optional(CONF_TEXT_FONTS, default=[]): cv.ensure_list(cv.string_strict),
@@ -181,7 +189,7 @@ def _final_validate(config):
     items = list(_walk(config[CONF_ITEMS]))
     check_glyphs(
         [i[CONF_ICON] for i in items],
-        [i[CONF_TITLE] for i in items] + ["Aucun élément"],
+        [i[CONF_TITLE] for i in items] + ["Aucun élément", "ON", "OFF"],
         path=[CONF_ITEMS],
     )
     return config
@@ -223,6 +231,16 @@ async def to_code(config):
     )
     if state := view.get(CONF_STATE):
         cg.add(var.set_state_widget(await _widget_ref(state)))
+    if CONF_TOGGLE in view:
+        cg.add(
+            var.set_toggle_widgets(
+                await _widget_ref(view[CONF_TOGGLE]),
+                await _widget_ref(view[CONF_TOGGLE_TEXT]),
+                await _widget_ref(view[CONF_TOGGLE_KNOB]),
+            )
+        )
+    if arc := view.get(CONF_ARC):
+        cg.add(var.set_arc_widget(await _widget_ref(arc)))
 
     # Flatten the tree: node 0 is the implicit root (home screen).
     next_index = 1

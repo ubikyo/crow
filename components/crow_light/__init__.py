@@ -19,11 +19,12 @@ CONF_ROOMS = "rooms"
 CONF_ENTITIES = "entities"
 CONF_ICON = "icon"
 CONF_COLOR = "color"
+CONF_DIMMABLE = "dimmable"
 
 SUPPORTED_DOMAINS = ("light", "switch", "input_boolean")
 
 # Texts rendered by the C++ module (must be compiled into the fonts)
-STATE_TEXTS = ["Allumé", "Éteint", "Indisponible", "Envoi…"]
+STATE_TEXTS = ["Éteint", "Indisponible", "ON", "OFF", "100 %", "-"]
 
 crow_light_ns = cg.esphome_ns.namespace("crow_light")
 CrowLight = crow_light_ns.class_("CrowLight", cg.Component)
@@ -36,12 +37,23 @@ def light_entity_id(value):
     return value
 
 
-ENTITY_SCHEMA = cv.Schema(
-    {
-        cv.Required(CONF_NAME): cv.string_strict,
-        cv.Required(CONF_ENTITY_ID): light_entity_id,
-        cv.Optional(CONF_ICON, default="mdi:lightbulb"): crow.mdi_icon,
-    }
+def _validate_dimmable(config):
+    if config[CONF_DIMMABLE] and not config[CONF_ENTITY_ID].startswith("light."):
+        raise cv.Invalid("'dimmable' requires a light.* entity", path=[CONF_DIMMABLE])
+    return config
+
+
+ENTITY_SCHEMA = cv.All(
+    cv.Schema(
+        {
+            cv.Required(CONF_NAME): cv.string_strict,
+            cv.Required(CONF_ENTITY_ID): light_entity_id,
+            cv.Optional(CONF_ICON, default="mdi:lightbulb"): crow.mdi_icon,
+            # Short press opens a rotary brightness slider instead of toggling
+            cv.Optional(CONF_DIMMABLE, default=False): cv.boolean,
+        }
+    ),
+    _validate_dimmable,
 )
 
 ROOM_SCHEMA = cv.Schema(
@@ -99,7 +111,9 @@ async def to_code(config):
                 var.add_light(
                     room_index,
                     entity[CONF_NAME],
+                    entity[CONF_NAME].upper(),
                     entity[CONF_ICON],
                     entity[CONF_ENTITY_ID],
+                    entity[CONF_DIMMABLE],
                 )
             )

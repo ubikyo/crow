@@ -91,10 +91,16 @@ ou si un caractère d'un titre n'est pas compilé.
 ## Éclairage (`crow_light`)
 
 Accueil > Éclairage > pièce > lumière. Chaque lumière affiche l'état **confirmé par Home
-Assistant** : disque jaune et « Allumé », disque gris et « Éteint », « Indisponible » si
-l'entité est indisponible ou si Home Assistant est déconnecté (commande désactivée).
-Un appui court envoie `homeassistant.turn_on` / `turn_off` selon l'état confirmé et affiche
-« Envoi… » jusqu'au retour de l'état (5 s au plus). Rien n'est envoyé pendant le défilement.
+Assistant** avec un interrupteur graphique : disque jaune et interrupteur vert ON, disque
+gris et interrupteur gris OFF, « Indisponible » si l'entité est indisponible ou si Home
+Assistant est déconnecté (commande désactivée). Rien n'est envoyé pendant le défilement.
+
+- Lumière simple : un appui court envoie `homeassistant.turn_on` / `turn_off` selon l'état
+  confirmé ; l'interrupteur est grisé jusqu'au retour de l'état (5 s au plus).
+- Lumière `dimmable: true` : un appui court ouvre le **curseur rotatif** (arc de 270° sur le
+  bord, pourcentage au centre). Rotation = ±5 % (0 % éteint), envoyé par `light.turn_on`
+  `brightness_pct` quand la molette s'arrête (350 ms) ou toutes les 800 ms pendant la rotation ;
+  appui court = allumer / éteindre ; appui long = retour.
 
 | Option | Défaut | |
 |---|---|---|
@@ -103,6 +109,7 @@ Un appui court envoie `homeassistant.turn_on` / `turn_off` selon l'état confirm
 | `color` | `0xEAB308` | |
 | `rooms[].name` / `icon` | — / `mdi:home` | Pièce |
 | `rooms[].entities[].name` / `entity_id` / `icon` | — / — / `mdi:lightbulb` | Domaines `light`, `switch`, `input_boolean` |
+| `rooms[].entities[].dimmable` | `false` | Curseur de luminosité (`light.*` uniquement) |
 
 Icônes déjà compilées : voir `crow_font_icons` dans `packages/ui/startup.yaml`
 (pièces, lampes, chauffage, alarme). Pour une autre icône, la compilation indique la ligne

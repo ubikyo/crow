@@ -21,6 +21,9 @@ static const int32_t DOT_SIZE = 10;
 static const int32_t DOT_SIZE_ACTIVE = 16;
 static const int32_t DOT_PITCH = 28;  // distance between dot centres
 static const lv_opa_t DISC_GRADIENT_DARKEN = 70;  // bottom of the icon disc
+static const uint32_t COLOR_TOGGLE_ON = 0x1F8A4C;
+static const uint32_t COLOR_TOGGLE_OFF = 0x424752;
+static const uint32_t COLOR_TOGGLE_TEXT_OFF = 0xD1D5DB;
 
 CrowComponent::CrowComponent() {
   // Node 0: implicit root, its children are the home categories.
@@ -64,6 +67,11 @@ void CrowComponent::set_delegate(uint16_t index, ItemDelegate *delegate) {
 void CrowComponent::item_changed(uint16_t index) {
   if (!this->ready_)
     return;
+  if (this->control_ != 0) {
+    if (this->control_ == index)
+      this->render_control_();
+    return;
+  }
   const MenuItem &node = this->items_[this->current_node_()];
   if (!node.children.empty() && node.children[node.selected] == index)
     this->render_selection_();
@@ -77,8 +85,11 @@ void CrowComponent::setup() {
   this->icon_ = *this->icon_ref_;
   this->title_ = *this->title_ref_;
   this->pager_ = *this->pager_ref_;
-  if (this->state_ref_ != nullptr)
-    this->state_ = *this->state_ref_;
+  this->state_ = deref_(this->state_ref_);
+  this->toggle_ = deref_(this->toggle_ref_);
+  this->toggle_text_ = deref_(this->toggle_text_ref_);
+  this->toggle_knob_ = deref_(this->toggle_knob_ref_);
+  this->arc_ = deref_(this->arc_ref_);
   if (this->header_ == nullptr || this->disc_ == nullptr || this->icon_ == nullptr || this->title_ == nullptr ||
       this->pager_ == nullptr) {
     ESP_LOGE(TAG, "LVGL view widgets are not available");
@@ -130,7 +141,11 @@ void CrowComponent::check_connection_() {
     if (item.delegate != nullptr)
       item.delegate->on_connection(connected);
   }
-  this->render_selection_();
+  if (this->control_ != 0) {
+    this->render_control_();
+  } else {
+    this->render_selection_();
+  }
 }
 
 void CrowComponent::dump_config() {
@@ -185,6 +200,24 @@ void CrowComponent::on_button_(bool pressed) {
 void CrowComponent::handle_input(Input input) {
   if (!this->ready_)
     return;
+  if (this->control_ != 0) {
+    ItemDelegate *delegate = this->items_[this->control_].delegate;
+    switch (input) {
+      case Input::NEXT:
+        delegate->control_rotate(1);
+        break;
+      case Input::PREVIOUS:
+        delegate->control_rotate(-1);
+        break;
+      case Input::SELECT:
+        delegate->control_press();
+        break;
+      case Input::BACK:
+        this->exit_control_();
+        break;
+    }
+    return;
+  }
   MenuItem &node = this->items_[this->current_node_()];
   const auto count = static_cast<int>(node.children.size());
 
@@ -204,8 +237,11 @@ void CrowComponent::handle_input(Input input) {
       const uint16_t child = node.children[node.selected];
       if (this->items_[child].children.empty()) {
         // Leaf: the module behind the entry performs the action.
-        if (this->items_[child].delegate != nullptr) {
-          this->items_[child].delegate->select();
+        ItemDelegate *delegate = this->items_[child].delegate;
+        if (delegate != nullptr && delegate->has_control()) {
+          this->enter_control_(child);
+        } else if (delegate != nullptr) {
+          delegate->select();
         } else {
           ESP_LOGI(TAG, "Selected '%s' (no action)", this->items_[child].title);
         }
@@ -225,8 +261,15 @@ void CrowComponent::handle_input(Input input) {
 }
 
 void CrowComponent::go_home() {
-  if (this->path_.size() <= 1)
+  if (this->control_ != 0) {
+    this->items_[this->control_].delegate->control_exit();
+    this->control_ = 0;
+  }
+  if (this->path_.size() <= 1) {
+    if (this->ready_)
+      this->render_level_();
     return;
+  }
   this->path_.resize(1);
   if (this->ready_)
     this->render_level_();
@@ -238,7 +281,7 @@ void CrowComponent::check_inactivity_(uint32_t now) {
   if (this->pressed_)
     return;
   const uint32_t idle = now - this->last_activity_;
-  if (this->menu_timeout_ms_ > 0 && idle >= this->menu_timeout_ms_ && this->path_.size() > 1) {
+  if (this->menu_timeout_ms_ > 0 && idle >= this->menu_timeout_ms_ && (this->path_.size() > 1 || this->control_ != 0)) {
     ESP_LOGD(TAG, "Menu timeout: back to home");
     this->go_home();
   }
@@ -280,9 +323,74 @@ void CrowComponent::create_pager_() {
   lv_obj_set_hidden(this->counter_, true);
 }
 
+void CrowComponent::enter_control_(uint16_t item) {
+  this->control_ = item;
+  this->items_[item].delegate->control_enter();
+  lv_obj_set_hidden(this->pager_, true);
+  if (this->arc_ != nullptr)
+    lv_obj_set_hidden(this->arc_, false);
+  this->render_control_();
+}
+
+void CrowComponent::exit_control_() {
+  if (this->control_ == 0)
+    return;
+  this->items_[this->control_].delegate->control_exit();
+  this->control_ = 0;
+  this->render_level_();
+}
+
+void CrowComponent::render_control_() {
+  const MenuItem &item = this->items_[this->control_];
+  const ControlView view = item.delegate->control_view();
+  const lv_color_t color = lv_color_hex(item.delegate->color(item.color));
+
+  lv_label_set_text_static(this->header_, item.header);
+  lv_obj_set_hidden(this->header_, false);
+  lv_label_set_text(this->title_, view.text);
+  lv_label_set_text_static(this->icon_, item.icon);
+  lv_obj_set_style_bg_color(this->disc_, color, LV_PART_MAIN);
+  lv_obj_set_style_bg_grad_color(this->disc_, lv_color_darken(color, DISC_GRADIENT_DARKEN), LV_PART_MAIN);
+  if (this->arc_ != nullptr) {
+    lv_arc_set_value(this->arc_, view.value);
+    lv_obj_set_style_arc_color(this->arc_, lv_color_hex(view.color), LV_PART_INDICATOR);
+  }
+  this->render_state_(item);
+}
+
+void CrowComponent::render_state_(const MenuItem &item) {
+  const ItemState state = item.delegate != nullptr ? item.delegate->state() : ItemState::none();
+  if (this->state_ != nullptr) {
+    if (state.kind == ItemState::Kind::TEXT)
+      lv_label_set_text_static(this->state_, state.text);
+    lv_obj_set_hidden(this->state_, state.kind != ItemState::Kind::TEXT);
+  }
+  if (this->toggle_ == nullptr)
+    return;
+  if (state.kind != ItemState::Kind::TOGGLE) {
+    lv_obj_set_hidden(this->toggle_, true);
+    return;
+  }
+  lv_obj_set_style_bg_color(this->toggle_, lv_color_hex(state.on ? COLOR_TOGGLE_ON : COLOR_TOGGLE_OFF), LV_PART_MAIN);
+  lv_obj_set_style_opa(this->toggle_, state.busy ? LV_OPA_50 : LV_OPA_COVER, LV_PART_MAIN);
+  if (this->toggle_knob_ != nullptr)
+    lv_obj_align(this->toggle_knob_, state.on ? LV_ALIGN_RIGHT_MID : LV_ALIGN_LEFT_MID, state.on ? -6 : 6, 0);
+  if (this->toggle_text_ != nullptr) {
+    lv_label_set_text_static(this->toggle_text_, state.on ? "ON" : "OFF");
+    lv_obj_set_style_text_color(this->toggle_text_, lv_color_hex(state.on ? 0xFFFFFF : COLOR_TOGGLE_TEXT_OFF),
+                                LV_PART_MAIN);
+    lv_obj_align(this->toggle_text_, state.on ? LV_ALIGN_LEFT_MID : LV_ALIGN_RIGHT_MID, state.on ? 20 : -16, 0);
+  }
+  lv_obj_set_hidden(this->toggle_, false);
+}
+
 void CrowComponent::render_level_() {
   const MenuItem &node = this->items_[this->current_node_()];
   const auto count = static_cast<int>(node.children.size());
+
+  lv_obj_set_hidden(this->pager_, false);
+  if (this->arc_ != nullptr)
+    lv_obj_set_hidden(this->arc_, true);
 
   // Header: hidden on the home screen, parent name on sub-levels.
   if (this->path_.size() > 1) {
@@ -318,6 +426,8 @@ void CrowComponent::render_level_() {
     lv_obj_set_hidden(this->disc_, true);
     if (this->state_ != nullptr)
       lv_obj_set_hidden(this->state_, true);
+    if (this->toggle_ != nullptr)
+      lv_obj_set_hidden(this->toggle_, true);
     return;
   }
   lv_obj_set_hidden(this->disc_, false);
@@ -335,12 +445,7 @@ void CrowComponent::render_selection_() {
 
   lv_label_set_text_static(this->title_, item.title);
   lv_label_set_text_static(this->icon_, item.icon);
-  if (this->state_ != nullptr) {
-    const char *state = item.delegate ? item.delegate->state_text() : nullptr;
-    if (state != nullptr)
-      lv_label_set_text_static(this->state_, state);
-    lv_obj_set_hidden(this->state_, state == nullptr);
-  }
+  this->render_state_(item);
   lv_obj_set_style_bg_color(this->disc_, color, LV_PART_MAIN);
   lv_obj_set_style_bg_grad_color(this->disc_, lv_color_darken(color, DISC_GRADIENT_DARKEN), LV_PART_MAIN);
 

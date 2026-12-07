@@ -90,24 +90,52 @@ lvgl:
       scrollable: false
 
       widgets:
-        # Header (sub-levels only) - y = 80
+        # Rotary slider (control mode, e.g. brightness) - 270° arc on the edge
+        - arc:
+            id: crow_arc
+            align: CENTER
+            width: 456
+            height: 456
+            hidden: true
+            clickable: false
+            adjustable: false
+            start_angle: 135
+            end_angle: 45
+            min_value: 0
+            max_value: 100
+            value: 0
+            arc_color: 0x20242C
+            arc_width: 14
+            arc_rounded: true
+            indicator:
+              arc_color: 0xEAB308
+              arc_width: 14
+              arc_rounded: true
+            knob:
+              bg_opa: TRANSP
+              pad_all: 0
+
+        # Header (sub-levels) - middle of the space above the disc, y = 58
         - label:
             id: crow_header
             align: CENTER
-            y: -160
+            y: -182
+            width: 280
+            long_mode: DOT
+            text_align: CENTER
             hidden: true
             text: ""
             text_font: crow_font_small
             text_color: 0x9CA3AF
             text_letter_space: 3
 
-        # Icon on a coloured disc with a vertical gradient - centre y = 190
+        # Icon on a coloured disc with a vertical gradient - centre y = 185
         - obj:
             id: crow_icon_disc
             align: CENTER
-            y: -50
-            width: 184
-            height: 184
+            y: -55
+            width: 176
+            height: 176
             radius: CIRCLE
             bg_color: 0x03A9F4
             bg_grad_color: 0x03A9F4
@@ -124,11 +152,11 @@ lvgl:
                   text_font: crow_font_icons
                   text_color: 0xFFFFFF
 
-        # Title - y = 318
+        # Title (or value in control mode) - y = 300
         - label:
             id: crow_menu_title
             align: CENTER
-            y: 78
+            y: 60
             width: 400
             long_mode: DOT
             text_align: CENTER
@@ -136,22 +164,56 @@ lvgl:
             text_font: crow_font_title
             text_color: 0xFFFFFF
 
-        # State line (Allumé / Éteint...), shown by modules - y = 362
+        # State line (Indisponible, Envoi...) - y = 372, same slot as the toggle
         - label:
             id: crow_menu_state
             align: CENTER
-            y: 122
+            y: 132
             hidden: true
             text: ""
             text_font: crow_font_small
             text_color: 0x9CA3AF
 
-        # Pagination (dots created by the engine) - y = 410
+        # On/off toggle - y = 372
+        - obj:
+            id: crow_toggle
+            align: CENTER
+            y: 132
+            width: 124
+            height: 52
+            radius: CIRCLE
+            bg_color: 0x424752
+            bg_opa: COVER
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            hidden: true
+            widgets:
+              - label:
+                  id: crow_toggle_text
+                  align: LEFT_MID
+                  x: 20
+                  text: "ON"
+                  text_font: crow_font_small
+                  text_color: 0xFFFFFF
+              - obj:
+                  id: crow_toggle_knob
+                  align: RIGHT_MID
+                  x: -6
+                  width: 40
+                  height: 40
+                  radius: CIRCLE
+                  bg_color: 0xFFFFFF
+                  bg_opa: COVER
+                  border_width: 0
+                  pad_all: 0
+
+        # Pagination (dots created by the engine) - y = 425
         - obj:
             id: crow_pager
             align: CENTER
-            y: 170
-            width: 400
+            y: 185
+            width: 300
             height: 24
             bg_opa: TRANSP
             border_width: 0
@@ -176,6 +238,10 @@ crow:
     title: crow_menu_title
     pager: crow_pager
     state: crow_menu_state
+    toggle: crow_toggle
+    toggle_text: crow_toggle_text
+    toggle_knob: crow_toggle_knob
+    arc: crow_arc
     icon_font: crow_font_icons
     text_fonts: [crow_font_small, crow_font_title]
   # Menu items come from the modules (crow_light...) and, for categories not
