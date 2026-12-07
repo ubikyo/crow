@@ -1,0 +1,33 @@
+# Crow - Optional diagnostics package (development only)
+#
+# Adds memory / loop-time sensors and logs the duration of each LVGL refresh,
+# to compare LVGL buffer sizes (12 / 25 / 50 %) on real hardware.
+# Remove it from the device configuration for production builds.
+
+debug:
+  update_interval: 10s
+
+sensor:
+  - platform: debug
+    free:
+      name: "Heap Free"
+    block:
+      name: "Heap Max Block"
+    loop_time:
+      name: "Loop Time"
+    psram:
+      name: "PSRAM Free"
+
+globals:
+  - id: crow_draw_start_us
+    type: uint32_t
+    restore_value: false
+    initial_value: "0"
+
+lvgl:
+  on_draw_start:
+    - lambda: id(crow_draw_start_us) = micros();
+  on_draw_end:
+    - lambda: |-
+        ESP_LOGD("crow.perf", "LVGL refresh: %u us",
+                 (unsigned) (micros() - id(crow_draw_start_us)));

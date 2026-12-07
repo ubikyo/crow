@@ -1,30 +1,42 @@
-# Crow - Main graphical interface
+# Crow - Main graphical interface (home / categories menu)
+#
+# One reusable screen: the header, icon, title, pagination and status widgets
+# are updated in place on every encoder step. No page switching, no animation
+# (first stage: measure raw responsiveness before adding targeted animations).
+#
+# Fonts are local, version-pinned assets (see assets/fonts/README.md).
+# Relative paths are resolved next to this file, which also works when the
+# package is fetched from GitHub by Home Assistant.
 
 font:
-  - file: "gfonts://Montserrat"
-    id: crow_font_title
-    size: 36
-    bpp: 4
-    glyphsets:
-      - GF_Latin_Kernel
-      - GF_Latin_Core
-
-  - file: "gfonts://Montserrat"
+  # Header and status line (capitals, light letter spacing)
+  - file: "../../assets/fonts/Montserrat-SemiBold.ttf"
     id: crow_font_small
-    size: 20
+    size: 22
     bpp: 4
-    glyphsets:
-      - GF_Latin_Kernel
-      - GF_Latin_Core
+    glyphs: &crow_text_glyphs
+      - " !\"#$%&'()*+,-./0123456789:;<=>?@ABCDEFGHIJKLMNOPQRSTUVWXYZ[\\]^_`abcdefghijklmnopqrstuvwxyz{|}~"
+      - "ÀÂÄÆÇÈÉÊËÎÏÔÖÙÛÜŸŒàâäæçèéêëîïôöùûüÿœ"
+      - "°«»’…–"
 
-  - file: "https://raw.githubusercontent.com/Templarian/MaterialDesign-Webfont/master/fonts/materialdesignicons-webfont.ttf"
+  # Main title
+  - file: "../../assets/fonts/Montserrat-SemiBold.ttf"
+    id: crow_font_title
+    size: 40
+    bpp: 4
+    glyphs: *crow_text_glyphs
+
+  # Material Design Icons 7.4.47 - code points verified against
+  # @mdi/font 7.4.47 scss/_variables.scss. Add new icons here AND in the
+  # lambda tables below; a missing glyph is rendered as nothing.
+  - file: "../../assets/fonts/materialdesignicons-webfont-7.4.47.ttf"
     id: crow_font_icons
     size: 100
     bpp: 4
     glyphs:
-      - "\U000F0335" # Lightbulb
-      - "\U000F050F" # Thermometer
-      - "\U000F0498" # Shield
+      - "\U000F0335" # mdi-lightbulb
+      - "\U000F050F" # mdi-thermometer
+      - "\U000F0498" # mdi-shield
 
 globals:
   - id: crow_menu_index
@@ -36,6 +48,7 @@ lvgl:
   displays:
     - my_display
 
+  # Start at 12 %, then compare with 25 % / 50 % using packages/debug.yaml
   buffer_size: 12%
 
   pages:
@@ -43,85 +56,205 @@ lvgl:
       bg_color: 0x101216
       scrollable: false
 
+      # Initial widget values must match crow_menu_index = 0 (Éclairage).
       widgets:
+        # Header - y = 90
         - label:
             id: crow_header
             align: CENTER
             y: -150
             text: "CROW"
             text_font: crow_font_small
-            text_color: 0x808080
+            text_color: 0x9CA3AF
+            text_letter_space: 3
 
-        - label:
-            id: crow_menu_icon
+        # Icon on a tinted disc - centre y = 190
+        - obj:
+            id: crow_icon_disc
             align: CENTER
-            y: -45
-            text: "\U000F0335"
-            text_font: crow_font_icons
-            text_color: 0xEAB308
+            y: -50
+            width: 136
+            height: 136
+            radius: CIRCLE
+            bg_color: 0xEAB308
+            bg_opa: 15%
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            widgets:
+              - label:
+                  id: crow_menu_icon
+                  align: CENTER
+                  text: "\U000F0335"
+                  text_font: crow_font_icons
+                  text_color: 0xEAB308
 
+        # Title - y = 305
         - label:
             id: crow_menu_title
             align: CENTER
             y: 65
+            width: 400
+            long_mode: DOT
+            text_align: CENTER
             text: "Éclairage"
             text_font: crow_font_title
             text_color: 0xFFFFFF
 
-        - label:
-            id: crow_menu_position
+        # Pagination dots - y = 375
+        - obj:
+            id: crow_dots
             align: CENTER
-            y: 140
-            text: "1 / 3"
-            text_font: crow_font_small
-            text_color: 0x808080
+            y: 135
+            width: SIZE_CONTENT
+            height: 20
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_main: CENTER
+              flex_align_cross: CENTER
+              flex_align_track: CENTER
+              pad_column: 14
+            widgets:
+              - obj:
+                  id: crow_dot_0
+                  width: 16
+                  height: 16
+                  radius: CIRCLE
+                  border_width: 0
+                  bg_color: 0xEAB308
+              - obj:
+                  id: crow_dot_1
+                  width: 10
+                  height: 10
+                  radius: CIRCLE
+                  border_width: 0
+                  bg_color: 0x424752
+              - obj:
+                  id: crow_dot_2
+                  width: 10
+                  height: 10
+                  radius: CIRCLE
+                  border_width: 0
+                  bg_color: 0x424752
+
+        # API status - y = 420. Starts as "not connected": that is the real
+        # state at boot; crow_status_render switches it once the API is up.
+        - obj:
+            id: crow_status
+            align: CENTER
+            y: 180
+            width: SIZE_CONTENT
+            height: SIZE_CONTENT
+            bg_opa: TRANSP
+            border_width: 0
+            pad_all: 0
+            scrollable: false
+            layout:
+              type: FLEX
+              flex_flow: ROW
+              flex_align_main: CENTER
+              flex_align_cross: CENTER
+              flex_align_track: CENTER
+              pad_column: 8
+            widgets:
+              - obj:
+                  id: crow_status_dot
+                  width: 10
+                  height: 10
+                  radius: CIRCLE
+                  border_width: 0
+                  bg_color: 0x9CA3AF
+              - label:
+                  id: crow_status_label
+                  text: "NON CONNECTÉ"
+                  text_font: crow_font_small
+                  text_color: 0x9CA3AF
+                  text_letter_space: 2
+
+# Attach navigation to the encoder declared in the hardware package
+sensor:
+  - id: !extend crow_encoder
+    on_clockwise:
+      - script.execute:
+          id: crow_menu_step
+          delta: 1
+    on_anticlockwise:
+      - script.execute:
+          id: crow_menu_step
+          delta: -1
 
 script:
-  - id: crow_update_menu
-    mode: restart
+  # Move the selection by `delta` (circular) and update only what changed.
+  # Strings are static: lv_label_set_text_static avoids heap allocations.
+  - id: crow_menu_step
+    parameters:
+      delta: int
     then:
       - lambda: |-
-          static const char *titles[] = {
-            "Éclairage",
-            "Chauffage",
-            "Alarme"
+          static const char *const TITLES[] = {"Éclairage", "Chauffage", "Alarme"};
+          static const char *const ICONS[] = {
+              "\U000F0335",  // mdi-lightbulb
+              "\U000F050F",  // mdi-thermometer
+              "\U000F0498",  // mdi-shield
           };
+          static const uint32_t COLORS[] = {0xEAB308, 0xF97316, 0xEF4444};
+          static const int COUNT = sizeof(TITLES) / sizeof(TITLES[0]);
+          static const lv_coord_t DOT_ACTIVE = 16;
+          static const lv_coord_t DOT_INACTIVE = 10;
 
-          static const char *icons[] = {
-            "\U000F0335",
-            "\U000F050F",
-            "\U000F0498"
-          };
+          lv_obj_t *const dots[COUNT] = {id(crow_dot_0), id(crow_dot_1), id(crow_dot_2)};
 
-          static const uint32_t colors[] = {
-            0xEAB308,
-            0xF97316,
-            0xEF4444
-          };
+          const int prev = id(crow_menu_index);
+          const int index = ((prev + delta) % COUNT + COUNT) % COUNT;
+          if (index == prev)
+            return;
+          id(crow_menu_index) = index;
 
-          int index = id(crow_menu_index);
+          const lv_color_t color = lv_color_hex(COLORS[index]);
+          lv_label_set_text_static(id(crow_menu_title), TITLES[index]);
+          lv_label_set_text_static(id(crow_menu_icon), ICONS[index]);
+          lv_obj_set_style_text_color(id(crow_menu_icon), color, LV_PART_MAIN);
+          lv_obj_set_style_bg_color(id(crow_icon_disc), color, LV_PART_MAIN);
 
-          lv_label_set_text(
-            id(crow_menu_title),
-            titles[index]
-          );
+          lv_obj_set_size(dots[prev], DOT_INACTIVE, DOT_INACTIVE);
+          lv_obj_set_style_bg_color(dots[prev], lv_color_hex(0x424752), LV_PART_MAIN);
+          lv_obj_set_size(dots[index], DOT_ACTIVE, DOT_ACTIVE);
+          lv_obj_set_style_bg_color(dots[index], color, LV_PART_MAIN);
 
-          lv_label_set_text(
-            id(crow_menu_icon),
-            icons[index]
-          );
+  # Show the real API connection state; redraw only on change.
+  - id: crow_status_render
+    parameters:
+      connected: bool
+    then:
+      - lambda: |-
+          static bool shown = false;  // matches the initial widget state
+          if (connected == shown)
+            return;
+          shown = connected;
+          const uint32_t color = connected ? 0x22C55E : 0x9CA3AF;
+          lv_label_set_text_static(id(crow_status_label),
+                                   connected ? "CONNECTÉ" : "NON CONNECTÉ");
+          lv_obj_set_style_text_color(id(crow_status_label),
+                                      lv_color_hex(connected ? 0xFFFFFF : 0x9CA3AF),
+                                      LV_PART_MAIN);
+          lv_obj_set_style_bg_color(id(crow_status_dot), lv_color_hex(color), LV_PART_MAIN);
 
-          lv_obj_set_style_text_color(
-            id(crow_menu_icon),
-            lv_color_hex(colors[index]),
-            LV_PART_MAIN
-          );
-
-          char position[16];
-          snprintf(position, sizeof(position),
-                   "%d / 3", index + 1);
-
-          lv_label_set_text(
-            id(crow_menu_position),
-            position
-          );
+interval:
+  - interval: 2s
+    then:
+      - if:
+          condition:
+            api.connected:
+          then:
+            - script.execute:
+                id: crow_status_render
+                connected: true
+          else:
+            - script.execute:
+                id: crow_status_render
+                connected: false

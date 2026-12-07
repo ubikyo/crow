@@ -1,0 +1,51 @@
+# Crow - Local development configuration
+#
+# Builds the device from this working copy (local packages and component),
+# e.g. to check compilation in the DevContainer:
+#   esphome config examples/iot-crow-local.yaml
+#   esphome compile examples/iot-crow-local.yaml
+# Needs examples/secrets.yaml (never committed; copy secrets.example.yaml) with
+# wifi_ssid, wifi_password and api_encryption_key.
+
+esphome:
+  name: iot-crow
+  friendly_name: Crow
+  min_version: 2026.11.0
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+
+api:
+  encryption:
+    key: !secret api_encryption_key
+
+ota:
+  - platform: esphome
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+packages:
+  hardware: !include ../packages/crowpanel_2_1.yaml
+  ui: !include ../packages/ui/startup.yaml
+  # debug: !include ../packages/debug.yaml
+
+external_components:
+  - source:
+      type: local
+      path: ../components
+    components:
+      - crow
+
+crow:
+  id: crow_main

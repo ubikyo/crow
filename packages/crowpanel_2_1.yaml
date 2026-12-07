@@ -261,16 +261,8 @@ sensor:
         input: true
         pullup: true
     resolution: 1
-    on_clockwise:
-      - lambda: |-
-          id(crow_menu_index) =
-            (id(crow_menu_index) + 1) % 3;
-      - script.execute: crow_update_menu
-    on_anticlockwise:
-      - lambda: |-
-          id(crow_menu_index) =
-            (id(crow_menu_index) + 2) % 3;
-      - script.execute: crow_update_menu
+    # Navigation handlers (on_clockwise / on_anticlockwise) are attached
+    # by the UI package with `id: !extend crow_encoder`.
 
 # Rotary encoder button
 binary_sensor:
