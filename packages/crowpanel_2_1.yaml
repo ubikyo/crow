@@ -262,15 +262,15 @@ sensor:
         pullup: true
     resolution: 1
     on_clockwise:
-      - logger.log: "Crow: clockwise"
-      - lvgl.page.next:
-          animation: MOVE_LEFT
-          time: 150ms
+      - lambda: |-
+          id(crow_menu_index) =
+            (id(crow_menu_index) + 1) % 3;
+      - script.execute: crow_update_menu
     on_anticlockwise:
-      - logger.log: "Crow: anticlockwise"
-      - lvgl.page.previous:
-          animation: MOVE_RIGHT
-          time: 150ms
+      - lambda: |-
+          id(crow_menu_index) =
+            (id(crow_menu_index) + 2) % 3;
+      - script.execute: crow_update_menu
 
 # Rotary encoder button
 binary_sensor:
