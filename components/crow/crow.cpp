@@ -1,31 +1,300 @@
 #include "crow.h"
+
+#include <cstdio>
+
+#include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
-namespace esphome
-{
-    namespace crow
-    {
+namespace esphome::crow {
 
-        static const char *const TAG = "crow";
+static const char *const TAG = "crow";
+static const char *const VERSION = "0.2.0-dev";
 
-        void CrowComponent::setup()
-        {
-            ESP_LOGI(TAG, "Initializing Crow...");
-            ESP_LOGI(TAG, "Crow initialization completed");
-        }
+// Design system
+static const uint32_t COLOR_DOT_INACTIVE = 0x424752;
+static const uint32_t COLOR_TEXT_SECONDARY = 0x9CA3AF;
+static const int32_t DOT_SIZE = 10;
+static const int32_t DOT_SIZE_ACTIVE = 16;
+static const int32_t DOT_PITCH = 28;  // distance between dot centres
+static const lv_opa_t DISC_GRADIENT_DARKEN = 70;  // bottom of the icon disc
 
-        void CrowComponent::loop()
-        {
-            // Main navigation engine
-        }
+CrowComponent::CrowComponent() {
+  // Node 0: implicit root, its children are the home categories.
+  this->items_.push_back(MenuItem{"", "", "", 0});
+  this->path_.push_back(0);
+}
 
-        void CrowComponent::dump_config()
-        {
-            ESP_LOGCONFIG(TAG, "Crow:");
-            ESP_LOGCONFIG(TAG, "  Version: 0.1.0-dev");
-            ESP_LOGCONFIG(TAG, "  Hardware: CrowPanel 2.1");
-            ESP_LOGCONFIG(TAG, "  Display: 480 x 480");
-        }
+void CrowComponent::set_view(lv_obj_t **header, lv_obj_t **disc, lv_obj_t **icon, lv_obj_t **title,
+                             lv_obj_t **pager) {
+  this->header_ref_ = header;
+  this->disc_ref_ = disc;
+  this->icon_ref_ = icon;
+  this->title_ref_ = title;
+  this->pager_ref_ = pager;
+}
 
-    } // namespace crow
-} // namespace esphome
+void CrowComponent::add_item(uint16_t parent, const char *title, const char *header, const char *icon,
+                             uint32_t color) {
+  if (parent >= this->items_.size()) {
+    ESP_LOGE(TAG, "Invalid parent %u for '%s'", parent, title);
+    return;
+  }
+  const auto index = static_cast<uint16_t>(this->items_.size());
+  this->items_.push_back(MenuItem{title, header, icon, color});
+  this->items_[parent].children.push_back(index);
+}
+
+void CrowComponent::setup() {
+  ESP_LOGI(TAG, "Initializing Crow %s", VERSION);
+
+  this->header_ = *this->header_ref_;
+  this->disc_ = *this->disc_ref_;
+  this->icon_ = *this->icon_ref_;
+  this->title_ = *this->title_ref_;
+  this->pager_ = *this->pager_ref_;
+  if (this->header_ == nullptr || this->disc_ == nullptr || this->icon_ == nullptr || this->title_ == nullptr ||
+      this->pager_ == nullptr) {
+    ESP_LOGE(TAG, "LVGL view widgets are not available");
+    this->mark_failed();
+    return;
+  }
+
+  this->encoder_->add_on_clockwise_callback([this]() { this->on_rotation_(Input::NEXT); });
+  this->encoder_->add_on_anticlockwise_callback([this]() { this->on_rotation_(Input::PREVIOUS); });
+  this->button_->add_on_state_callback([this](bool state) { this->on_button_(state); });
+
+  this->create_pager_();
+  this->last_activity_ = millis();
+  this->ready_ = true;
+  this->render_level_();
+}
+
+void CrowComponent::loop() {
+  if (!this->ready_)
+    return;
+  const uint32_t now = millis();
+
+  // Long press: fires once while the button is still held.
+  if (this->pressed_ && !this->long_fired_ && !this->swallow_release_ &&
+      now - this->press_start_ >= this->long_press_ms_) {
+    this->long_fired_ = true;
+    this->handle_input(Input::BACK);
+  }
+
+  this->check_inactivity_(now);
+}
+
+void CrowComponent::dump_config() {
+  ESP_LOGCONFIG(TAG, "Crow:");
+  ESP_LOGCONFIG(TAG, "  Version: %s", VERSION);
+  ESP_LOGCONFIG(TAG, "  Hardware: CrowPanel 2.1 (480 x 480)");
+  ESP_LOGCONFIG(TAG, "  Menu items: %u", static_cast<unsigned>(this->items_.size() - 1));
+  ESP_LOGCONFIG(TAG, "  Long press: %u ms", static_cast<unsigned>(this->long_press_ms_));
+  ESP_LOGCONFIG(TAG, "  Menu timeout: %u ms", static_cast<unsigned>(this->menu_timeout_ms_));
+  ESP_LOGCONFIG(TAG, "  Screen timeout: %u ms%s", static_cast<unsigned>(this->screen_timeout_ms_),
+                this->backlight_ == nullptr ? " (no backlight configured)" : "");
+}
+
+// ---------------------------------------------------------------------------
+// Inputs
+
+bool CrowComponent::consume_wake_() {
+  this->last_activity_ = millis();
+  if (!this->screen_off_)
+    return false;
+  this->set_screen_(true);
+  return true;  // the input that woke the screen does nothing else
+}
+
+void CrowComponent::on_rotation_(Input input) {
+  if (this->consume_wake_())
+    return;
+  this->handle_input(input);
+}
+
+void CrowComponent::on_button_(bool pressed) {
+  if (pressed) {
+    this->pressed_ = true;
+    this->long_fired_ = false;
+    this->press_start_ = millis();
+    this->swallow_release_ = this->consume_wake_();
+    return;
+  }
+  if (!this->pressed_)
+    return;
+  this->pressed_ = false;
+  this->last_activity_ = millis();
+  if (this->swallow_release_) {
+    this->swallow_release_ = false;
+    return;
+  }
+  if (!this->long_fired_)
+    this->handle_input(Input::SELECT);
+}
+
+void CrowComponent::handle_input(Input input) {
+  if (!this->ready_)
+    return;
+  MenuItem &node = this->items_[this->current_node_()];
+  const auto count = static_cast<int>(node.children.size());
+
+  switch (input) {
+    case Input::NEXT:
+    case Input::PREVIOUS: {
+      if (count < 2)
+        return;
+      const int step = input == Input::NEXT ? 1 : count - 1;
+      node.selected = static_cast<uint16_t>((node.selected + step) % count);
+      this->render_selection_();
+      break;
+    }
+    case Input::SELECT: {
+      if (count == 0)
+        return;
+      const uint16_t child = node.children[node.selected];
+      if (this->items_[child].children.empty()) {
+        // Leaf: actions are provided by the future modules (light, climate...).
+        ESP_LOGI(TAG, "Selected '%s' (no action yet)", this->items_[child].title);
+        return;
+      }
+      this->path_.push_back(child);
+      this->render_level_();
+      break;
+    }
+    case Input::BACK:
+      if (this->path_.size() <= 1)
+        return;
+      this->path_.pop_back();
+      this->render_level_();
+      break;
+  }
+}
+
+void CrowComponent::go_home() {
+  if (this->path_.size() <= 1)
+    return;
+  this->path_.resize(1);
+  if (this->ready_)
+    this->render_level_();
+}
+
+void CrowComponent::wake() { this->consume_wake_(); }
+
+void CrowComponent::check_inactivity_(uint32_t now) {
+  if (this->pressed_)
+    return;
+  const uint32_t idle = now - this->last_activity_;
+  if (this->menu_timeout_ms_ > 0 && idle >= this->menu_timeout_ms_ && this->path_.size() > 1) {
+    ESP_LOGD(TAG, "Menu timeout: back to home");
+    this->go_home();
+  }
+  if (this->screen_timeout_ms_ > 0 && idle >= this->screen_timeout_ms_ && !this->screen_off_ &&
+      this->backlight_ != nullptr) {
+    ESP_LOGD(TAG, "Screen timeout: backlight off");
+    this->set_screen_(false);
+  }
+}
+
+void CrowComponent::set_screen_(bool on) {
+  this->screen_off_ = !on;
+  if (this->backlight_ == nullptr)
+    return;
+  auto call = on ? this->backlight_->turn_on() : this->backlight_->turn_off();
+  call.set_transition_length(0);
+  call.perform();
+}
+
+// ---------------------------------------------------------------------------
+// Rendering: only the widgets whose content changes are touched.
+
+void CrowComponent::create_pager_() {
+  for (auto &dot : this->dots_) {
+    dot = lv_obj_create(this->pager_);
+    lv_obj_remove_style_all(dot);
+    lv_obj_set_size(dot, DOT_SIZE, DOT_SIZE);
+    lv_obj_set_style_radius(dot, LV_RADIUS_CIRCLE, LV_PART_MAIN);
+    lv_obj_set_style_bg_opa(dot, LV_OPA_COVER, LV_PART_MAIN);
+    lv_obj_set_style_bg_color(dot, lv_color_hex(COLOR_DOT_INACTIVE), LV_PART_MAIN);
+    lv_obj_set_clickable(dot, false);
+    lv_obj_set_hidden(dot, true);
+  }
+  // Counter for long lists ("3 / 12"), same font as the header.
+  this->counter_ = lv_label_create(this->pager_);
+  lv_obj_set_style_text_font(this->counter_, lv_obj_get_style_text_font(this->header_, LV_PART_MAIN), LV_PART_MAIN);
+  lv_obj_set_style_text_color(this->counter_, lv_color_hex(COLOR_TEXT_SECONDARY), LV_PART_MAIN);
+  lv_obj_align(this->counter_, LV_ALIGN_CENTER, 0, 0);
+  lv_obj_set_hidden(this->counter_, true);
+}
+
+void CrowComponent::render_level_() {
+  const MenuItem &node = this->items_[this->current_node_()];
+  const auto count = static_cast<int>(node.children.size());
+
+  // Header: hidden on the home screen, parent name on sub-levels.
+  if (this->path_.size() > 1) {
+    lv_label_set_text_static(this->header_, node.header);
+    lv_obj_set_hidden(this->header_, false);
+  } else {
+    lv_obj_set_hidden(this->header_, true);
+  }
+
+  const bool use_dots = count > 1 && count <= MAX_DOTS;
+  for (int i = 0; i < MAX_DOTS; i++) {
+    lv_obj_t *dot = this->dots_[i];
+    if (use_dots && i < count) {
+      // Centre-aligned: resizing the active dot keeps it in place.
+      lv_obj_align(dot, LV_ALIGN_CENTER, (2 * i - (count - 1)) * DOT_PITCH / 2, 0);
+      lv_obj_set_size(dot, DOT_SIZE, DOT_SIZE);
+      lv_obj_set_style_bg_color(dot, lv_color_hex(COLOR_DOT_INACTIVE), LV_PART_MAIN);
+      lv_obj_set_hidden(dot, false);
+    } else {
+      lv_obj_set_hidden(dot, true);
+    }
+  }
+  this->active_dot_ = -1;
+  if (count > MAX_DOTS) {
+    lv_obj_set_hidden(this->counter_, false);
+  } else {
+    lv_obj_set_hidden(this->counter_, true);
+  }
+
+  if (count == 0) {
+    lv_label_set_text_static(this->title_, "Aucun élément");
+    lv_label_set_text_static(this->icon_, "");
+    lv_obj_set_hidden(this->disc_, true);
+    return;
+  }
+  lv_obj_set_hidden(this->disc_, false);
+  this->render_selection_();
+}
+
+void CrowComponent::render_selection_() {
+  const MenuItem &node = this->items_[this->current_node_()];
+  const auto count = static_cast<int>(node.children.size());
+  if (count == 0)
+    return;
+  const int index = node.selected < count ? node.selected : 0;
+  const MenuItem &item = this->items_[node.children[index]];
+  const lv_color_t color = lv_color_hex(item.color);
+
+  lv_label_set_text_static(this->title_, item.title);
+  lv_label_set_text_static(this->icon_, item.icon);
+  lv_obj_set_style_bg_color(this->disc_, color, LV_PART_MAIN);
+  lv_obj_set_style_bg_grad_color(this->disc_, lv_color_darken(color, DISC_GRADIENT_DARKEN), LV_PART_MAIN);
+
+  if (count > 1 && count <= MAX_DOTS) {
+    if (this->active_dot_ >= 0 && this->active_dot_ != index) {
+      lv_obj_set_size(this->dots_[this->active_dot_], DOT_SIZE, DOT_SIZE);
+      lv_obj_set_style_bg_color(this->dots_[this->active_dot_], lv_color_hex(COLOR_DOT_INACTIVE), LV_PART_MAIN);
+    }
+    lv_obj_set_size(this->dots_[index], DOT_SIZE_ACTIVE, DOT_SIZE_ACTIVE);
+    lv_obj_set_style_bg_color(this->dots_[index], color, LV_PART_MAIN);
+    this->active_dot_ = static_cast<int16_t>(index);
+  } else if (count > MAX_DOTS) {
+    char text[24];
+    snprintf(text, sizeof(text), "%d / %d", index + 1, count);
+    lv_label_set_text(this->counter_, text);
+  }
+}
+
+}  // namespace esphome::crow

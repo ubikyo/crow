@@ -27,7 +27,8 @@ et ont été contrôlés dans la table `cmap` du fichier TTF :
 | `mdi-thermometer` | U+F050F |
 | `mdi-shield` | U+F0498 |
 
-Pour ajouter une icône : relever son point de code dans les métadonnées de la
-**même version** (`_variables.scss` ou `meta.json`), l'ajouter à la liste `glyphs`
-de `crow_font_icons`, puis l'utiliser. Ne pas utiliser les symboles intégrés à
+La table complète nom → point de code est dans `components/crow/mdi_7_4_47.txt`
+(générée depuis `scss/_variables.scss`). Dans le menu, une icône s'écrit `mdi:<nom>` ;
+si son glyphe manque dans `crow_font_icons`, la compilation échoue en indiquant la ligne
+à ajouter (dans `packages/ui/startup.yaml` ou via `- id: !extend crow_font_icons`). Ne pas utiliser les symboles intégrés à
 Montserrat/LVGL (`LV_SYMBOL_*`) : ce ne sont pas des icônes MDI.

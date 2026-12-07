@@ -38,6 +38,7 @@ wifi:
 packages:
   hardware: !include ../packages/crowpanel_2_1.yaml
   ui: !include ../packages/ui/startup.yaml
+  demo: !include ../packages/ui/demo_menu.yaml
   # debug: !include ../packages/debug.yaml
 
 external_components:

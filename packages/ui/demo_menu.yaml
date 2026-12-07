@@ -1,0 +1,52 @@
+# Crow - Demonstration menu (navigation test, no Home Assistant action)
+#
+# Static tree to test the navigation engine: rotation, short press (enter),
+# long press (back), remembered selection per level, inactivity timeouts.
+# Will be replaced by the crow_light / crow_climate / crow_alarm modules.
+
+crow:
+  items:
+    - title: "Éclairage"
+      icon: mdi:lightbulb
+      color: 0xEAB308
+      items:
+        - title: "Salon"
+          icon: mdi:sofa
+          items:
+            - title: "Plafonnier"
+              icon: mdi:ceiling-light
+            - title: "Lampadaire"
+              icon: mdi:floor-lamp
+        - title: "Cuisine"
+          icon: mdi:silverware-fork-knife
+          items:
+            - title: "Spots"
+              icon: mdi:lightbulb
+        - title: "Chambre"
+          icon: mdi:bed
+          items:
+            - title: "Lampe de chevet"
+              icon: mdi:desk-lamp
+    - title: "Chauffage"
+      icon: mdi:thermometer
+      color: 0xF97316
+      items:
+        - title: "Radiateurs"
+          icon: mdi:radiator
+        - title: "Plancher"
+          icon: mdi:heating-coil
+    - title: "Alarme"
+      icon: mdi:shield
+      color: 0xEF4444
+
+font:
+  - id: !extend crow_font_icons
+    glyphs:
+      - "\U000F04B9" # mdi-sofa
+      - "\U000F0A70" # mdi-silverware-fork-knife
+      - "\U000F02E3" # mdi-bed
+      - "\U000F0769" # mdi-ceiling-light
+      - "\U000F08DD" # mdi-floor-lamp
+      - "\U000F095F" # mdi-desk-lamp
+      - "\U000F0438" # mdi-radiator
+      - "\U000F1AAF" # mdi-heating-coil

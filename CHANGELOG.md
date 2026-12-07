@@ -2,6 +2,24 @@
 
 ## [Unreleased]
 
+### Ajouté
+- Moteur de navigation C++ (`components/crow`) : arbre de menus, pile de navigation,
+  sélection mémorisée par niveau, appui court (entrer) / long (retour, 600 ms),
+  retour accueil après 30 s, extinction du rétroéclairage après 60 s, réveil sans action.
+- Schéma YAML `crow` : `encoder`, `button`, `backlight`, `long_press`, `menu_timeout`,
+  `screen_timeout`, `view` (widgets LVGL), `items` (menu, icônes `mdi:<nom>`).
+- Validation à la compilation des icônes (table MDI 7.4.47) et des glyphes compilés.
+- `packages/ui/demo_menu.yaml` : menu de démonstration (provisoire).
+- Pagination dynamique : points jusqu'à 9 éléments, compteur `x / n` au-delà.
+
+### Modifié
+- Design : icône blanche sur disque plein coloré en dégradé, icône et titre agrandis
+  (184 px / 120 px / 46 px), suppression de l'en-tête CROW et du statut de connexion ;
+  l'en-tête n'apparaît que dans les sous-niveaux (nom du parent).
+- Les scripts et lambdas de navigation YAML sont remplacés par le composant C++.
+
+## 0.1.0-dev - Menu d'accueil
+
 ### Corrigé
 - Accents français : police Montserrat SemiBold locale (v7.222) avec jeu de glyphes
   explicite (ASCII, lettres accentuées françaises, œ/Œ, °, guillemets).
