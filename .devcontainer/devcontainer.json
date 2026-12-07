@@ -1,0 +1,32 @@
+{
+  "name": "Crow",
+  "build": {
+    "dockerfile": "Dockerfile"
+  },
+  "overrideCommand": true,
+  "remoteUser": "root",
+  "workspaceFolder": "/workspaces/${localWorkspaceFolderBasename}",
+  "containerEnv": {
+    "PLATFORMIO_CORE_DIR": "/cache/platformio"
+  },
+  "mounts": [
+    "source=crow-cache,target=/cache,type=volume"
+  ],
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "esphome.esphome-vscode",
+        "redhat.vscode-yaml",
+        "ms-vscode.cpptools",
+        "ms-python.python",
+        "ms-python.vscode-pylance",
+        "eamodio.gitlens"
+      ],
+      "settings": {
+        "editor.formatOnSave": true,
+        "files.eol": "\n"
+      }
+    }
+  },
+  "postCreateCommand": "esphome version && git --version"
+}
