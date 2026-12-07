@@ -5,10 +5,14 @@
 #include "esphome/core/hal.h"
 #include "esphome/core/log.h"
 
+#ifdef USE_API
+#include "esphome/components/api/api_server.h"
+#endif
+
 namespace esphome::crow {
 
 static const char *const TAG = "crow";
-static const char *const VERSION = "0.2.0-dev";
+static const char *const VERSION = "0.3.0-dev";
 
 // Design system
 static const uint32_t COLOR_DOT_INACTIVE = 0x424752;
@@ -33,15 +37,36 @@ void CrowComponent::set_view(lv_obj_t **header, lv_obj_t **disc, lv_obj_t **icon
   this->pager_ref_ = pager;
 }
 
-void CrowComponent::add_item(uint16_t parent, const char *title, const char *header, const char *icon,
-                             uint32_t color) {
+uint16_t CrowComponent::add_item(uint16_t parent, const char *title, const char *header, const char *icon,
+                                 uint32_t color, uint8_t order) {
   if (parent >= this->items_.size()) {
     ESP_LOGE(TAG, "Invalid parent %u for '%s'", parent, title);
-    return;
+    return 0;
   }
   const auto index = static_cast<uint16_t>(this->items_.size());
-  this->items_.push_back(MenuItem{title, header, icon, color});
-  this->items_[parent].children.push_back(index);
+  this->items_.push_back(MenuItem{title, header, icon, color, order});
+  // Keep siblings sorted by order, insertion order among equals.
+  auto &children = this->items_[parent].children;
+  auto pos = children.end();
+  while (pos != children.begin() && this->items_[*(pos - 1)].order > order)
+    --pos;
+  children.insert(pos, index);
+  if (this->ready_ && parent == this->current_node_())
+    this->render_level_();
+  return index;
+}
+
+void CrowComponent::set_delegate(uint16_t index, ItemDelegate *delegate) {
+  if (index > 0 && index < this->items_.size())
+    this->items_[index].delegate = delegate;
+}
+
+void CrowComponent::item_changed(uint16_t index) {
+  if (!this->ready_)
+    return;
+  const MenuItem &node = this->items_[this->current_node_()];
+  if (!node.children.empty() && node.children[node.selected] == index)
+    this->render_selection_();
 }
 
 void CrowComponent::setup() {
@@ -52,6 +77,8 @@ void CrowComponent::setup() {
   this->icon_ = *this->icon_ref_;
   this->title_ = *this->title_ref_;
   this->pager_ = *this->pager_ref_;
+  if (this->state_ref_ != nullptr)
+    this->state_ = *this->state_ref_;
   if (this->header_ == nullptr || this->disc_ == nullptr || this->icon_ == nullptr || this->title_ == nullptr ||
       this->pager_ == nullptr) {
     ESP_LOGE(TAG, "LVGL view widgets are not available");
@@ -59,8 +86,11 @@ void CrowComponent::setup() {
     return;
   }
 
-  this->encoder_->add_on_clockwise_callback([this]() { this->on_rotation_(Input::NEXT); });
-  this->encoder_->add_on_anticlockwise_callback([this]() { this->on_rotation_(Input::PREVIOUS); });
+  // Physical clockwise rotation must always mean NEXT.
+  const Input cw = this->reverse_rotation_ ? Input::PREVIOUS : Input::NEXT;
+  const Input ccw = this->reverse_rotation_ ? Input::NEXT : Input::PREVIOUS;
+  this->encoder_->add_on_clockwise_callback([this, cw]() { this->on_rotation_(cw); });
+  this->encoder_->add_on_anticlockwise_callback([this, ccw]() { this->on_rotation_(ccw); });
   this->button_->add_on_state_callback([this](bool state) { this->on_button_(state); });
 
   this->create_pager_();
@@ -82,6 +112,25 @@ void CrowComponent::loop() {
   }
 
   this->check_inactivity_(now);
+  this->check_connection_();
+}
+
+void CrowComponent::check_connection_() {
+#ifdef USE_API
+  // Home Assistant subscribes to states; a log viewer does not.
+  const bool connected = api::global_api_server != nullptr && api::global_api_server->is_connected(true);
+#else
+  const bool connected = false;
+#endif
+  if (connected == this->connected_)
+    return;
+  this->connected_ = connected;
+  ESP_LOGI(TAG, "Home Assistant %s", connected ? "connected" : "disconnected");
+  for (auto &item : this->items_) {
+    if (item.delegate != nullptr)
+      item.delegate->on_connection(connected);
+  }
+  this->render_selection_();
 }
 
 void CrowComponent::dump_config() {
@@ -89,6 +138,7 @@ void CrowComponent::dump_config() {
   ESP_LOGCONFIG(TAG, "  Version: %s", VERSION);
   ESP_LOGCONFIG(TAG, "  Hardware: CrowPanel 2.1 (480 x 480)");
   ESP_LOGCONFIG(TAG, "  Menu items: %u", static_cast<unsigned>(this->items_.size() - 1));
+  ESP_LOGCONFIG(TAG, "  Reverse rotation: %s", YESNO(this->reverse_rotation_));
   ESP_LOGCONFIG(TAG, "  Long press: %u ms", static_cast<unsigned>(this->long_press_ms_));
   ESP_LOGCONFIG(TAG, "  Menu timeout: %u ms", static_cast<unsigned>(this->menu_timeout_ms_));
   ESP_LOGCONFIG(TAG, "  Screen timeout: %u ms%s", static_cast<unsigned>(this->screen_timeout_ms_),
@@ -153,8 +203,12 @@ void CrowComponent::handle_input(Input input) {
         return;
       const uint16_t child = node.children[node.selected];
       if (this->items_[child].children.empty()) {
-        // Leaf: actions are provided by the future modules (light, climate...).
-        ESP_LOGI(TAG, "Selected '%s' (no action yet)", this->items_[child].title);
+        // Leaf: the module behind the entry performs the action.
+        if (this->items_[child].delegate != nullptr) {
+          this->items_[child].delegate->select();
+        } else {
+          ESP_LOGI(TAG, "Selected '%s' (no action)", this->items_[child].title);
+        }
         return;
       }
       this->path_.push_back(child);
@@ -262,6 +316,8 @@ void CrowComponent::render_level_() {
     lv_label_set_text_static(this->title_, "Aucun élément");
     lv_label_set_text_static(this->icon_, "");
     lv_obj_set_hidden(this->disc_, true);
+    if (this->state_ != nullptr)
+      lv_obj_set_hidden(this->state_, true);
     return;
   }
   lv_obj_set_hidden(this->disc_, false);
@@ -275,10 +331,16 @@ void CrowComponent::render_selection_() {
     return;
   const int index = node.selected < count ? node.selected : 0;
   const MenuItem &item = this->items_[node.children[index]];
-  const lv_color_t color = lv_color_hex(item.color);
+  const lv_color_t color = lv_color_hex(item.delegate ? item.delegate->color(item.color) : item.color);
 
   lv_label_set_text_static(this->title_, item.title);
   lv_label_set_text_static(this->icon_, item.icon);
+  if (this->state_ != nullptr) {
+    const char *state = item.delegate ? item.delegate->state_text() : nullptr;
+    if (state != nullptr)
+      lv_label_set_text_static(this->state_, state);
+    lv_obj_set_hidden(this->state_, state == nullptr);
+  }
   lv_obj_set_style_bg_color(this->disc_, color, LV_PART_MAIN);
   lv_obj_set_style_bg_grad_color(this->disc_, lv_color_darken(color, DISC_GRADIENT_DARKEN), LV_PART_MAIN);
 

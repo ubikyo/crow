@@ -28,6 +28,7 @@ CONF_ENCODER = "encoder"
 CONF_BUTTON = "button"
 CONF_BACKLIGHT = "backlight"
 CONF_LONG_PRESS = "long_press"
+CONF_REVERSE_ROTATION = "reverse_rotation"
 CONF_MENU_TIMEOUT = "menu_timeout"
 CONF_SCREEN_TIMEOUT = "screen_timeout"
 CONF_VIEW = "view"
@@ -36,11 +37,13 @@ CONF_DISC = "disc"
 CONF_ICON = "icon"
 CONF_TITLE = "title"
 CONF_PAGER = "pager"
+CONF_STATE = "state"
 CONF_ICON_FONT = "icon_font"
 CONF_TEXT_FONTS = "text_fonts"
 CONF_ITEMS = "items"
 CONF_COLOR = "color"
 
+DOMAIN = "crow"
 DEFAULT_COLOR = 0x03A9F4  # Home Assistant blue
 
 crow_ns = cg.esphome_ns.namespace("crow")
@@ -91,6 +94,7 @@ VIEW_SCHEMA = cv.Schema(
         cv.Required(CONF_ICON): cv.use_id(lv_obj_t),
         cv.Required(CONF_TITLE): cv.use_id(lv_obj_t),
         cv.Required(CONF_PAGER): cv.use_id(lv_obj_t),
+        cv.Optional(CONF_STATE): cv.use_id(lv_obj_t),
         # Used only at validation time, to check that every glyph is compiled
         cv.Optional(CONF_ICON_FONT): cv.string_strict,
         cv.Optional(CONF_TEXT_FONTS, default=[]): cv.ensure_list(cv.string_strict),
@@ -103,6 +107,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.Required(CONF_ENCODER): cv.use_id(rotary_encoder.RotaryEncoderSensor),
         cv.Required(CONF_BUTTON): cv.use_id(binary_sensor.BinarySensor),
         cv.Optional(CONF_BACKLIGHT): cv.use_id(light.LightState),
+        cv.Optional(CONF_REVERSE_ROTATION, default=False): cv.boolean,
         cv.Optional(
             CONF_LONG_PRESS, default="600ms"
         ): cv.positive_time_period_milliseconds,
@@ -139,35 +144,46 @@ def _font_chars(full_config, font_id: str) -> set[str] | None:
     raise cv.Invalid(f"Font '{font_id}' not found")
 
 
-def _final_validate(config):
-    """Fail early when a menu glyph is not compiled into the fonts."""
+def check_glyphs(icons, texts, path=None):
+    """Fail when icons or texts are not compiled into the fonts of the crow view.
+
+    Used by crow and by the modules (crow_light...) in their final validation.
+    """
     full_config = fv.full_config.get()
-    view = config[CONF_VIEW]
-    items = list(_walk(config[CONF_ITEMS]))
+    crow_config = full_config.get(DOMAIN)
+    if crow_config is None:
+        raise cv.Invalid("The 'crow' component must be configured")
+    view = crow_config[CONF_VIEW]
 
     if icon_font := view.get(CONF_ICON_FONT):
         chars = _font_chars(full_config, icon_font)
-        if chars is not None:
-            missing = sorted({i[CONF_ICON] for i in items} - chars)
-            if missing:
-                codes = ", ".join(f'"\\U{ord(c):08X}"' for c in missing)
-                raise cv.Invalid(
-                    f"Icons not compiled in font '{icon_font}': add {codes} to its glyphs",
-                    path=[CONF_VIEW, CONF_ICON_FONT],
-                )
+        if chars is not None and (missing := sorted(set(icons) - chars)):
+            codes = ", ".join(f'"\\U{ord(c):08X}"' for c in missing)
+            raise cv.Invalid(
+                f"Icons not compiled in font '{icon_font}': add {codes} to its glyphs",
+                path=path,
+            )
 
-    text = set()
-    for item in items:
-        text.update(item[CONF_TITLE])
-        text.update(item[CONF_TITLE].upper())
-    text.update("0123456789/ ")
+    text = set("0123456789/ ")
+    for value in texts:
+        text.update(value)
+        text.update(value.upper())
     for font_id in view[CONF_TEXT_FONTS]:
         chars = _font_chars(full_config, font_id)
         if chars is not None and (missing := sorted(text - chars)):
             raise cv.Invalid(
                 f"Characters not compiled in font '{font_id}': {''.join(missing)!r}",
-                path=[CONF_VIEW, CONF_TEXT_FONTS],
+                path=path,
             )
+
+
+def _final_validate(config):
+    items = list(_walk(config[CONF_ITEMS]))
+    check_glyphs(
+        [i[CONF_ICON] for i in items],
+        [i[CONF_TITLE] for i in items] + ["Aucun élément"],
+        path=[CONF_ITEMS],
+    )
     return config
 
 
@@ -190,6 +206,7 @@ async def to_code(config):
     if backlight := config.get(CONF_BACKLIGHT):
         cg.add(var.set_backlight(await cg.get_variable(backlight)))
 
+    cg.add(var.set_reverse_rotation(config[CONF_REVERSE_ROTATION]))
     cg.add(var.set_long_press(config[CONF_LONG_PRESS].total_milliseconds))
     cg.add(var.set_menu_timeout(config[CONF_MENU_TIMEOUT].total_milliseconds))
     cg.add(var.set_screen_timeout(config[CONF_SCREEN_TIMEOUT].total_milliseconds))
@@ -204,6 +221,8 @@ async def to_code(config):
             await _widget_ref(view[CONF_PAGER]),
         )
     )
+    if state := view.get(CONF_STATE):
+        cg.add(var.set_state_widget(await _widget_ref(state)))
 
     # Flatten the tree: node 0 is the implicit root (home screen).
     next_index = 1

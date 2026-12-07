@@ -47,6 +47,32 @@ external_components:
       path: ../components
     components:
       - crow
+      - crow_light
 
 crow:
   id: crow_main
+
+# Fictitious entity ids: replace with your own.
+crow_light:
+  rooms:
+    - name: "Salon"
+      icon: mdi:sofa
+      entities:
+        - name: "Plafonnier"
+          entity_id: light.salon_plafonnier
+          icon: mdi:ceiling-light
+        - name: "Lampadaire"
+          entity_id: light.salon_lampadaire
+          icon: mdi:floor-lamp
+    - name: "Cuisine"
+      icon: mdi:silverware-fork-knife
+      entities:
+        - name: "Spots"
+          entity_id: light.cuisine_spots
+          icon: mdi:light-recessed
+    - name: "Chambre"
+      icon: mdi:bed
+      entities:
+        - name: "Lampe de chevet"
+          entity_id: switch.chambre_chevet
+          icon: mdi:desk-lamp

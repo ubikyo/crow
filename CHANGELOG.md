@@ -3,6 +3,22 @@
 ## [Unreleased]
 
 ### Ajouté
+- Module `crow_light` : catégorie Éclairage > pièces > lumières, abonnement aux états
+  Home Assistant, appui court = `homeassistant.turn_on` / `turn_off` selon l'état confirmé,
+  « Envoi… » jusqu'à confirmation (5 s), commandes désactivées si état inconnu,
+  indisponible ou Home Assistant déconnecté.
+- Moteur : interface `ItemDelegate` pour les modules (couleur, ligne d'état, action),
+  ordre des catégories (Éclairage, Chauffage, Alarme), détection de la connexion
+  Home Assistant (client avec abonnement aux états), ligne d'état sous le titre.
+- Police d'icônes : sélection de 41 icônes courantes (pièces, lampes, modules).
+
+### Modifié
+- `demo_menu.yaml` ne contient plus que les entrées provisoires Chauffage et Alarme.
+
+### Corrigé
+- Sens de rotation inversé : option `reverse_rotation` (activée pour le CrowPanel 2.1).
+
+### Ajouté
 - Moteur de navigation C++ (`components/crow`) : arbre de menus, pile de navigation,
   sélection mémorisée par niveau, appui court (entrer) / long (retour, 600 ms),
   retour accueil après 30 s, extinction du rétroéclairage après 60 s, réveil sans action.

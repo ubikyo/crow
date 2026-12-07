@@ -26,8 +26,8 @@ font:
     bpp: 4
     glyphs: *crow_text_glyphs
 
-  # Material Design Icons 7.4.47. Every icon used by the menu must be listed
-  # here; the crow component refuses to compile if one is missing and prints
+  # Material Design Icons 7.4.47 - common rooms / lights / modules icons.
+  # Every icon used by the menu must be listed here; the crow component refuses to compile if one is missing and prints
   # the line to add. Other packages can add icons with
   # `- id: !extend crow_font_icons` + `glyphs:`.
   - file: "../../assets/fonts/materialdesignicons-webfont-7.4.47.ttf"
@@ -36,8 +36,46 @@ font:
     bpp: 4
     glyphs:
       - "\U000F0335" # mdi-lightbulb
+      - "\U000F1253" # mdi-lightbulb-group
+      - "\U000F0769" # mdi-ceiling-light
+      - "\U000F08DD" # mdi-floor-lamp
+      - "\U000F095F" # mdi-desk-lamp
+      - "\U000F06B5" # mdi-lamp
+      - "\U000F1051" # mdi-led-strip-variant
+      - "\U000F091D" # mdi-wall-sconce-flat
+      - "\U000F04C9" # mdi-spotlight-beam
+      - "\U000F179B" # mdi-light-recessed
+      - "\U000F1054" # mdi-outdoor-lamp
+      - "\U000F1020" # mdi-coach-lamp
+      - "\U000F12BA" # mdi-string-lights
+      - "\U000F1108" # mdi-power-socket-fr
       - "\U000F050F" # mdi-thermometer
+      - "\U000F0438" # mdi-radiator
+      - "\U000F1AAF" # mdi-heating-coil
       - "\U000F0498" # mdi-shield
+      - "\U000F02DC" # mdi-home
+      - "\U000F0DD2" # mdi-home-floor-0
+      - "\U000F0D80" # mdi-home-floor-1
+      - "\U000F04B9" # mdi-sofa
+      - "\U000F02E3" # mdi-bed
+      - "\U000F0FD2" # mdi-bed-king
+      - "\U000F0A70" # mdi-silverware-fork-knife
+      - "\U000F04DE" # mdi-stove
+      - "\U000F181C" # mdi-countertop
+      - "\U000F09A0" # mdi-shower
+      - "\U000F1818" # mdi-bathtub
+      - "\U000F09AB" # mdi-toilet
+      - "\U000F1239" # mdi-desk
+      - "\U000F0991" # mdi-office-building
+      - "\U000F06D9" # mdi-garage
+      - "\U000F0531" # mdi-tree
+      - "\U000F024A" # mdi-flower
+      - "\U000F04CD" # mdi-stairs
+      - "\U000F081A" # mdi-door
+      - "\U000F02C8" # mdi-hanger
+      - "\U000F18FB" # mdi-teddy-bear
+      - "\U000F072A" # mdi-washing-machine
+      - "\U000F0502" # mdi-television
 
 lvgl:
   displays:
@@ -63,11 +101,11 @@ lvgl:
             text_color: 0x9CA3AF
             text_letter_space: 3
 
-        # Icon on a coloured disc with a vertical gradient - centre y = 195
+        # Icon on a coloured disc with a vertical gradient - centre y = 190
         - obj:
             id: crow_icon_disc
             align: CENTER
-            y: -45
+            y: -50
             width: 184
             height: 184
             radius: CIRCLE
@@ -86,11 +124,11 @@ lvgl:
                   text_font: crow_font_icons
                   text_color: 0xFFFFFF
 
-        # Title - y = 330
+        # Title - y = 318
         - label:
             id: crow_menu_title
             align: CENTER
-            y: 90
+            y: 78
             width: 400
             long_mode: DOT
             text_align: CENTER
@@ -98,11 +136,21 @@ lvgl:
             text_font: crow_font_title
             text_color: 0xFFFFFF
 
-        # Pagination (dots created by the engine) - y = 395
+        # State line (Allumé / Éteint...), shown by modules - y = 362
+        - label:
+            id: crow_menu_state
+            align: CENTER
+            y: 122
+            hidden: true
+            text: ""
+            text_font: crow_font_small
+            text_color: 0x9CA3AF
+
+        # Pagination (dots created by the engine) - y = 410
         - obj:
             id: crow_pager
             align: CENTER
-            y: 155
+            y: 170
             width: 400
             height: 24
             bg_opa: TRANSP
@@ -115,6 +163,9 @@ crow:
   encoder: crow_encoder
   button: crow_encoder_button
   backlight: display_backlight
+  # The encoder reports clockwise turns as anticlockwise with the GPIO42/GPIO4
+  # wiring (confirmed on hardware): swap in the engine, not in the driver.
+  reverse_rotation: true
   long_press: 600ms
   menu_timeout: 30s
   screen_timeout: 60s
@@ -124,7 +175,8 @@ crow:
     icon: crow_menu_icon
     title: crow_menu_title
     pager: crow_pager
+    state: crow_menu_state
     icon_font: crow_font_icons
     text_fonts: [crow_font_small, crow_font_title]
-  # Menu items come from other packages: packages/ui/demo_menu.yaml for now,
-  # the crow_light / crow_climate / crow_alarm modules later.
+  # Menu items come from the modules (crow_light...) and, for categories not
+  # implemented yet, from packages/ui/demo_menu.yaml.
