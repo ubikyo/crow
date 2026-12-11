@@ -21,8 +21,7 @@ class LightEntity : public crow::ItemDelegate {
   bool is_dimmable() const { return this->dimmable_; }
 
   // crow::ItemDelegate
-  uint32_t color(uint32_t base) const override;
-  crow::ItemState state() const override;
+  crow::DeviceView view() const override;
   void select() override;
   void on_connection(bool connected) override;
   bool has_control() const override { return this->dimmable_; }
@@ -30,7 +29,6 @@ class LightEntity : public crow::ItemDelegate {
   void control_rotate(int8_t direction) override;
   void control_press() override;
   void control_exit() override;
-  crow::ControlView control_view() const override;
 
  protected:
   enum class State : uint8_t { UNKNOWN, UNAVAILABLE, OFF, ON };
@@ -68,7 +66,7 @@ class LightEntity : public crow::ItemDelegate {
   mutable char text_[12]{};
 };
 
-/// "Éclairage" category: rooms > lights.
+/// "Éclairage" device type in each room: room > Éclairage > lights.
 class CrowLight : public Component {
  public:
   explicit CrowLight(crow::CrowComponent *crow) : crow_(crow) {}
@@ -80,28 +78,23 @@ class CrowLight : public Component {
   float get_setup_priority() const override { return setup_priority::AFTER_CONNECTION; }
 
   // Codegen
-  void set_category(const char *title, const char *header, const char *icon, uint32_t color);
-  void add_room(const char *title, const char *header, const char *icon);
-  void add_light(uint8_t room, const char *title, const char *header, const char *icon, const char *entity_id,
-                 bool dimmable);
+  void set_category(const char *title, const char *icon, uint32_t color);
+  void add_room(const char *title, const char *icon);
+  void add_light(uint8_t room, const char *title, const char *entity_id, bool dimmable);
 
  protected:
   struct Room {
     const char *title;
-    const char *header;
     const char *icon;
   };
   struct Light {
     uint8_t room;
     const char *title;
-    const char *header;
-    const char *icon;
     std::unique_ptr<LightEntity> entity;
   };
 
   crow::CrowComponent *crow_;
   const char *title_{""};
-  const char *header_{""};
   const char *icon_{""};
   uint32_t color_{0};
   std::vector<Room> rooms_;

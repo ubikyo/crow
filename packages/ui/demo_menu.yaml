@@ -1,19 +1,22 @@
-# Crow - Placeholder categories (no Home Assistant action)
+# Crow - Placeholder entries (no Home Assistant action)
 #
-# Static entries for the modules not implemented yet. Remove an entry when its
-# module (crow_climate, crow_alarm) is available. Lighting is provided by the
-# crow_light module.
+# Static entries for the modules not implemented yet. The top level is a room;
+# the modules (crow_light...) merge their rooms with these by name. Remove an
+# entry when its module (crow_climate, crow_alarm) is available.
 
 crow:
   items:
-    - title: "Chauffage"
-      icon: mdi:thermometer
-      color: 0xF97316
+    - title: "Maison"
+      icon: mdi:home
       items:
-        - title: "Radiateurs"
-          icon: mdi:radiator
-        - title: "Plancher"
-          icon: mdi:heating-coil
-    - title: "Alarme"
-      icon: mdi:shield
-      color: 0xEF4444
+        - title: "Chauffage"
+          icon: mdi:thermometer
+          color: 0xEF6C00
+          items:
+            - title: "Radiateurs"
+              icon: mdi:radiator
+            - title: "Plancher"
+              icon: mdi:heating-coil
+        - title: "Alarme"
+          icon: mdi:shield
+          color: 0xC00000

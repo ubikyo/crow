@@ -15,9 +15,8 @@ namespace esphome::crow_light {
 static const char *const TAG = "crow.light";
 
 // Design system
-static const uint32_t COLOR_ON = 0xEAB308;
-static const uint32_t COLOR_OFF = 0x424752;
-static const uint32_t COLOR_UNAVAILABLE = 0x20242C;
+static const uint32_t COLOR_ON = 0x00CA8B;   // green
+static const uint32_t COLOR_OFF = 0x8A94A6;  // grey
 
 static const uint32_t PENDING_TIMEOUT_MS = 5000;
 // Brightness slider: no request per detent
@@ -99,44 +98,36 @@ bool LightEntity::available_() const {
 // ---------------------------------------------------------------------------
 // Rendering
 
-uint32_t LightEntity::color(uint32_t base) const {
-  switch (this->state_) {
-    case State::ON:
-      return COLOR_ON;
-    case State::OFF:
-      return this->adjusting_ && this->local_ > 0 ? COLOR_ON : COLOR_OFF;
-    default:
-      return COLOR_UNAVAILABLE;
-  }
-}
-
-crow::ItemState LightEntity::state() const {
-  if (this->state_ != State::ON && this->state_ != State::OFF)
-    return crow::ItemState::label("Indisponible");
-  return crow::ItemState::toggle(this->state_ == State::ON, this->pending_);
-}
-
 uint8_t LightEntity::shown_brightness_() const {
   if (this->adjusting_)
     return this->local_;
   return this->state_ == State::ON ? this->brightness_ : 0;
 }
 
-crow::ControlView LightEntity::control_view() const {
-  crow::ControlView view;
-  view.color = COLOR_ON;
+crow::DeviceView LightEntity::view() const {
+  crow::DeviceView view;
   if (!this->available_()) {
-    view.value = 0;
-    view.text = "-";
+    view.value = "--";
+    view.value_color = COLOR_OFF;
+    view.note = "Indisponible";
+    return view;
+  }
+  view.busy = this->pending_;
+  if (!this->dimmable_) {
+    const bool on = this->state_ == State::ON;
+    view.value = on ? "ON" : "OFF";
+    view.value_color = on ? COLOR_ON : COLOR_OFF;
     return view;
   }
   const uint8_t value = this->shown_brightness_();
-  view.value = value;
+  view.level = value;
   if (value == 0) {
-    view.text = "Éteint";
+    view.value = "OFF";
+    view.value_color = COLOR_OFF;
   } else {
-    snprintf(this->text_, sizeof(this->text_), "%u %%", value);
-    view.text = this->text_;
+    snprintf(this->text_, sizeof(this->text_), "%u%%", value);
+    view.value = this->text_;
+    view.value_color = COLOR_ON;
   }
   return view;
 }
@@ -249,33 +240,30 @@ void LightEntity::send_brightness_(uint8_t percent) {
 // ---------------------------------------------------------------------------
 // CrowLight
 
-void CrowLight::set_category(const char *title, const char *header, const char *icon, uint32_t color) {
+void CrowLight::set_category(const char *title, const char *icon, uint32_t color) {
   this->title_ = title;
-  this->header_ = header;
   this->icon_ = icon;
   this->color_ = color;
 }
 
-void CrowLight::add_room(const char *title, const char *header, const char *icon) {
-  this->rooms_.push_back(Room{title, header, icon});
-}
+void CrowLight::add_room(const char *title, const char *icon) { this->rooms_.push_back(Room{title, icon}); }
 
-void CrowLight::add_light(uint8_t room, const char *title, const char *header, const char *icon, const char *entity_id,
-                          bool dimmable) {
-  this->lights_.push_back(Light{room, title, header, icon, std::make_unique<LightEntity>(this->crow_, entity_id, dimmable)});
+void CrowLight::add_light(uint8_t room, const char *title, const char *entity_id, bool dimmable) {
+  this->lights_.push_back(Light{room, title, std::make_unique<LightEntity>(this->crow_, entity_id, dimmable)});
 }
 
 void CrowLight::setup() {
-  const uint16_t category =
-      this->crow_->add_item(0, this->title_, this->header_, this->icon_, this->color_, crow::ORDER_LIGHT);
-  std::vector<uint16_t> room_items;
-  room_items.reserve(this->rooms_.size());
-  for (const auto &room : this->rooms_)
-    room_items.push_back(this->crow_->add_item(category, room.title, room.header, room.icon, this->color_));
+  // Rooms are shared with the other modules (merged by name).
+  std::vector<uint16_t> type_items;
+  type_items.reserve(this->rooms_.size());
+  for (const auto &room : this->rooms_) {
+    const uint16_t room_item = this->crow_->find_or_add_item(0, room.title, room.icon, crow::COLOR_ROOM);
+    type_items.push_back(
+        this->crow_->find_or_add_item(room_item, this->title_, this->icon_, this->color_, crow::ORDER_LIGHT));
+  }
 
   for (auto &light : this->lights_) {
-    const uint16_t item =
-        this->crow_->add_item(room_items[light.room], light.title, light.header, light.icon, COLOR_UNAVAILABLE);
+    const uint16_t item = this->crow_->add_item(type_items[light.room], light.title, "", 0);
     light.entity->set_item(item);
     this->crow_->set_delegate(item, light.entity.get());
     light.entity->subscribe();

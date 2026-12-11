@@ -1,16 +1,19 @@
 # Crow - Main graphical interface
 #
-# One reusable screen (header, icon disc, title, pagination) driven by the
-# crow navigation engine (components/crow). The engine only updates widget
-# contents; no page switching, no animation for now.
+# One reusable screen driven by the crow navigation engine (components/crow):
+# - carousel (rooms, device types): room name in a pill, coloured icon in the
+#   centre, previous / next icons in grey on each side (80 %), name below;
+# - device screen (lights...): big value (ON / OFF / 29%), device name below,
+#   270-degree gauge from 7:30 to 4:30 for dimmable lights.
+# The engine only updates widget contents; no page switching, no animation.
 #
 # Fonts are local, version-pinned assets (see assets/fonts/README.md).
 # Relative paths are resolved next to this file, which also works when the
 # package is fetched from GitHub by Home Assistant.
 
 font:
-  # Header of sub-levels and page counter (capitals, light letter spacing)
-  - file: "../../assets/fonts/Montserrat-SemiBold.ttf"
+  # Pill and small notes - Poppins 400
+  - file: "../../assets/fonts/Poppins-Regular.ttf"
     id: crow_font_small
     size: 22
     bpp: 4
@@ -19,22 +22,39 @@ font:
       - "ÀÂÄÆÇÈÉÊËÎÏÔÖÙÛÜŸŒàâäæçèéêëîïôöùûüÿœ"
       - "°«»’…–"
 
-  # Main title
-  - file: "../../assets/fonts/Montserrat-SemiBold.ttf"
+  # Carousel title (room, device type) - Poppins 600
+  - file: "../../assets/fonts/Poppins-SemiBold.ttf"
     id: crow_font_title
-    size: 46
+    size: 40
     bpp: 4
     glyphs: *crow_text_glyphs
 
-  # Material Design Icons 7.4.47 - common rooms / lights / modules icons.
-  # Every icon used by the menu must be listed here; the crow component refuses to compile if one is missing and prints
-  # the line to add. Other packages can add icons with
-  # `- id: !extend crow_font_icons` + `glyphs:`.
-  - file: "../../assets/fonts/materialdesignicons-webfont-7.4.47.ttf"
-    id: crow_font_icons
-    size: 120
+  # Device screen: big value (ON, OFF, 29%) - Kode Mono 400
+  - file: "../../assets/fonts/KodeMono-Regular.ttf"
+    id: crow_font_value
+    size: 110
     bpp: 4
     glyphs:
+      - " 0123456789%-,.°CONF"
+
+  # Device screen: device name - Kode Mono 400
+  - file: "../../assets/fonts/KodeMono-Regular.ttf"
+    id: crow_font_name
+    size: 34
+    bpp: 4
+    glyphs: *crow_text_glyphs
+
+  # Material Design Icons 7.4.47 - common rooms / device types icons.
+  # Every icon used by the menu must be listed here (shared with the side
+  # icons font below); the crow component refuses to compile if one is missing
+  # and prints the line to add. Other packages can add icons with
+  # `- id: !extend crow_font_icons` + `glyphs:` (and the same for
+  # crow_font_icons_side).
+  - file: "../../assets/fonts/materialdesignicons-webfont-7.4.47.ttf"
+    id: crow_font_icons
+    size: 128
+    bpp: 4
+    glyphs: &crow_icon_glyphs
       - "\U000F0335" # mdi-lightbulb
       - "\U000F1253" # mdi-lightbulb-group
       - "\U000F0769" # mdi-ceiling-light
@@ -77,6 +97,13 @@ font:
       - "\U000F072A" # mdi-washing-machine
       - "\U000F0502" # mdi-television
 
+  # Previous / next icons of the carousel - 80 % of the centre icon
+  - file: "../../assets/fonts/materialdesignicons-webfont-7.4.47.ttf"
+    id: crow_font_icons_side
+    size: 102
+    bpp: 4
+    glyphs: *crow_icon_glyphs
+
 lvgl:
   displays:
     - my_display
@@ -86,16 +113,17 @@ lvgl:
 
   pages:
     - id: crow_main_page
-      bg_color: 0x101216
+      bg_color: 0x000000 # black, as on the reference design
       scrollable: false
 
       widgets:
-        # Rotary slider (control mode, e.g. brightness) - 270° arc on the edge
+        # ---- Device screen ----------------------------------------------
+        # Brightness gauge: 270 degrees, from 7:30 clockwise to 4:30
         - arc:
             id: crow_arc
             align: CENTER
-            width: 456
-            height: 456
+            width: 436
+            height: 436
             hidden: true
             clickable: false
             adjustable: false
@@ -104,122 +132,110 @@ lvgl:
             min_value: 0
             max_value: 100
             value: 0
-            arc_color: 0x20242C
-            arc_width: 14
-            arc_rounded: true
+            arc_opa: TRANSP # no track, as on the reference design
+            arc_width: 22
             indicator:
-              arc_color: 0xEAB308
-              arc_width: 14
+              arc_color: 0x00CA8B
+              arc_width: 22
               arc_rounded: true
+            # Adjust mode: the engine shows the knob as a "hole" at the end of the bar
             knob:
+              bg_color: 0x000000
               bg_opa: TRANSP
-              pad_all: 0
+              pad_all: -7
 
-        # Header (sub-levels) - middle of the space above the disc, y = 58
+        # Big value (ON / OFF / 29%) - y = 215
         - label:
-            id: crow_header
+            id: crow_value
             align: CENTER
-            y: -182
-            width: 280
+            y: -25
+            hidden: true
+            text: ""
+            text_font: crow_font_value
+            text_color: 0xFFFFFF
+
+        # Device name - y = 300
+        - label:
+            id: crow_name
+            align: CENTER
+            y: 60
+            width: 360
             long_mode: DOT
             text_align: CENTER
             hidden: true
             text: ""
-            text_font: crow_font_small
-            text_color: 0x9CA3AF
-            text_letter_space: 3
+            text_font: crow_font_name
+            text_color: 0xFFFFFF
 
-        # Icon on a coloured disc with a vertical gradient - centre y = 185
-        - obj:
-            id: crow_icon_disc
-            align: CENTER
-            y: -55
-            width: 176
-            height: 176
-            radius: CIRCLE
-            bg_color: 0x03A9F4
-            bg_grad_color: 0x03A9F4
-            bg_grad_dir: VER
-            bg_opa: COVER
-            border_width: 0
-            pad_all: 0
-            scrollable: false
-            widgets:
-              - label:
-                  id: crow_menu_icon
-                  align: CENTER
-                  text: ""
-                  text_font: crow_font_icons
-                  text_color: 0xFFFFFF
-
-        # Title (or value in control mode) - y = 300
+        # Note (Indisponible...) - y = 345
         - label:
-            id: crow_menu_title
+            id: crow_note
             align: CENTER
-            y: 60
-            width: 400
+            y: 105
+            hidden: true
+            text: ""
+            text_font: crow_font_small
+            text_color: 0xFFFFFF
+            text_opa: 70%
+
+        # ---- Carousel ---------------------------------------------------
+        # Pill with the room name - y = 90
+        - label:
+            id: crow_pill
+            align: CENTER
+            y: -150
+            hidden: true
+            text: ""
+            text_font: crow_font_small
+            text_color: 0x000000
+            bg_color: 0xB8C7D9
+            bg_opa: COVER
+            radius: 22
+            pad_left: 24
+            pad_right: 24
+            pad_top: 4
+            pad_bottom: 2
+
+        # Previous / next icons (grey, 80 %) - x = 90 / 390, y = 220
+        - label:
+            id: crow_icon_prev
+            align: CENTER
+            x: -150
+            y: -20
+            hidden: true
+            text: ""
+            text_font: crow_font_icons_side
+            text_color: 0x707070
+        - label:
+            id: crow_icon_next
+            align: CENTER
+            x: 150
+            y: -20
+            hidden: true
+            text: ""
+            text_font: crow_font_icons_side
+            text_color: 0x707070
+
+        # Centre icon, coloured by the engine - y = 220
+        - label:
+            id: crow_icon
+            align: CENTER
+            y: -20
+            text: ""
+            text_font: crow_font_icons
+            text_color: 0xFFFFFF
+
+        # Title - y = 345
+        - label:
+            id: crow_title
+            align: CENTER
+            y: 105
+            width: 380
             long_mode: DOT
             text_align: CENTER
             text: ""
             text_font: crow_font_title
             text_color: 0xFFFFFF
-
-        # State line (Indisponible, Envoi...) - y = 372, same slot as the toggle
-        - label:
-            id: crow_menu_state
-            align: CENTER
-            y: 132
-            hidden: true
-            text: ""
-            text_font: crow_font_small
-            text_color: 0x9CA3AF
-
-        # On/off toggle - y = 372
-        - obj:
-            id: crow_toggle
-            align: CENTER
-            y: 132
-            width: 124
-            height: 52
-            radius: CIRCLE
-            bg_color: 0x424752
-            bg_opa: COVER
-            border_width: 0
-            pad_all: 0
-            scrollable: false
-            hidden: true
-            widgets:
-              - label:
-                  id: crow_toggle_text
-                  align: LEFT_MID
-                  x: 20
-                  text: "ON"
-                  text_font: crow_font_small
-                  text_color: 0xFFFFFF
-              - obj:
-                  id: crow_toggle_knob
-                  align: RIGHT_MID
-                  x: -6
-                  width: 40
-                  height: 40
-                  radius: CIRCLE
-                  bg_color: 0xFFFFFF
-                  bg_opa: COVER
-                  border_width: 0
-                  pad_all: 0
-
-        # Pagination (dots created by the engine) - y = 425
-        - obj:
-            id: crow_pager
-            align: CENTER
-            y: 185
-            width: 300
-            height: 24
-            bg_opa: TRANSP
-            border_width: 0
-            pad_all: 0
-            scrollable: false
-            # Dots / counter are created and placed by the engine
 
 crow:
   encoder: crow_encoder
@@ -232,17 +248,16 @@ crow:
   menu_timeout: 30s
   screen_timeout: 60s
   view:
-    header: crow_header
-    disc: crow_icon_disc
-    icon: crow_menu_icon
-    title: crow_menu_title
-    pager: crow_pager
-    state: crow_menu_state
-    toggle: crow_toggle
-    toggle_text: crow_toggle_text
-    toggle_knob: crow_toggle_knob
+    pill: crow_pill
+    icon: crow_icon
+    icon_prev: crow_icon_prev
+    icon_next: crow_icon_next
+    title: crow_title
+    value: crow_value
+    name: crow_name
+    note: crow_note
     arc: crow_arc
-    icon_font: crow_font_icons
-    text_fonts: [crow_font_small, crow_font_title]
-  # Menu items come from the modules (crow_light...) and, for categories not
+    icon_fonts: [crow_font_icons, crow_font_icons_side]
+    text_fonts: [crow_font_small, crow_font_title, crow_font_name]
+  # Rooms come from the modules (crow_light...) and, for device types not
   # implemented yet, from packages/ui/demo_menu.yaml.

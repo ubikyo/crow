@@ -6,8 +6,8 @@ YAML <-> C++ contract
   the hardware package; the C++ engine subscribes to their callbacks.
 * ``view``: LVGL widgets declared in the UI package; the engine only updates
   their content (text, colours, visibility).
-* ``items``: static menu tree (categories > sub-levels). Future modules
-  (crow_light, crow_climate, crow_alarm) will add their own entries.
+* ``items``: static menu tree (rooms > device types > ...). The modules
+  (crow_light...) add their rooms, merged by name, and their device types.
 """
 
 from functools import lru_cache
@@ -32,26 +32,38 @@ CONF_REVERSE_ROTATION = "reverse_rotation"
 CONF_MENU_TIMEOUT = "menu_timeout"
 CONF_SCREEN_TIMEOUT = "screen_timeout"
 CONF_VIEW = "view"
-CONF_HEADER = "header"
-CONF_DISC = "disc"
+CONF_PILL = "pill"
 CONF_ICON = "icon"
+CONF_ICON_PREV = "icon_prev"
+CONF_ICON_NEXT = "icon_next"
 CONF_TITLE = "title"
-CONF_PAGER = "pager"
-CONF_STATE = "state"
-CONF_TOGGLE = "toggle"
-CONF_TOGGLE_TEXT = "toggle_text"
-CONF_TOGGLE_KNOB = "toggle_knob"
+CONF_VALUE = "value"
+CONF_NAME = "name"
+CONF_NOTE = "note"
 CONF_ARC = "arc"
-CONF_ICON_FONT = "icon_font"
+CONF_ICON_FONTS = "icon_fonts"
 CONF_TEXT_FONTS = "text_fonts"
+# Widgets, in the order of the C++ ViewRefs struct
+VIEW_WIDGETS = (
+    CONF_PILL,
+    CONF_ICON,
+    CONF_ICON_PREV,
+    CONF_ICON_NEXT,
+    CONF_TITLE,
+    CONF_VALUE,
+    CONF_NAME,
+    CONF_NOTE,
+    CONF_ARC,
+)
 CONF_ITEMS = "items"
 CONF_COLOR = "color"
 
 DOMAIN = "crow"
-DEFAULT_COLOR = 0x03A9F4  # Home Assistant blue
+DEFAULT_COLOR = 0x03A9F4  # Home Assistant blue (rooms)
 
 crow_ns = cg.esphome_ns.namespace("crow")
 CrowComponent = crow_ns.class_("CrowComponent", cg.Component)
+ViewRefs = crow_ns.struct("ViewRefs")
 
 MDI_MAP_FILE = Path(__file__).parent / "mdi_7_4_47.txt"
 
@@ -93,18 +105,9 @@ ITEM_SCHEMA = cv.Schema(
 
 VIEW_SCHEMA = cv.Schema(
     {
-        cv.Required(CONF_HEADER): cv.use_id(lv_obj_t),
-        cv.Required(CONF_DISC): cv.use_id(lv_obj_t),
-        cv.Required(CONF_ICON): cv.use_id(lv_obj_t),
-        cv.Required(CONF_TITLE): cv.use_id(lv_obj_t),
-        cv.Required(CONF_PAGER): cv.use_id(lv_obj_t),
-        cv.Optional(CONF_STATE): cv.use_id(lv_obj_t),
-        cv.Inclusive(CONF_TOGGLE, "toggle"): cv.use_id(lv_obj_t),
-        cv.Inclusive(CONF_TOGGLE_TEXT, "toggle"): cv.use_id(lv_obj_t),
-        cv.Inclusive(CONF_TOGGLE_KNOB, "toggle"): cv.use_id(lv_obj_t),
-        cv.Optional(CONF_ARC): cv.use_id(lv_obj_t),
+        **{cv.Required(key): cv.use_id(lv_obj_t) for key in VIEW_WIDGETS},
         # Used only at validation time, to check that every glyph is compiled
-        cv.Optional(CONF_ICON_FONT): cv.string_strict,
+        cv.Optional(CONF_ICON_FONTS, default=[]): cv.ensure_list(cv.string_strict),
         cv.Optional(CONF_TEXT_FONTS, default=[]): cv.ensure_list(cv.string_strict),
     }
 )
@@ -163,7 +166,7 @@ def check_glyphs(icons, texts, path=None):
         raise cv.Invalid("The 'crow' component must be configured")
     view = crow_config[CONF_VIEW]
 
-    if icon_font := view.get(CONF_ICON_FONT):
+    for icon_font in view[CONF_ICON_FONTS]:
         chars = _font_chars(full_config, icon_font)
         if chars is not None and (missing := sorted(set(icons) - chars)):
             codes = ", ".join(f'"\\U{ord(c):08X}"' for c in missing)
@@ -172,10 +175,9 @@ def check_glyphs(icons, texts, path=None):
                 path=path,
             )
 
-    text = set("0123456789/ ")
+    text = set(" ")
     for value in texts:
         text.update(value)
-        text.update(value.upper())
     for font_id in view[CONF_TEXT_FONTS]:
         chars = _font_chars(full_config, font_id)
         if chars is not None and (missing := sorted(text - chars)):
@@ -189,7 +191,7 @@ def _final_validate(config):
     items = list(_walk(config[CONF_ITEMS]))
     check_glyphs(
         [i[CONF_ICON] for i in items],
-        [i[CONF_TITLE] for i in items] + ["Aucun élément", "ON", "OFF"],
+        [i[CONF_TITLE] for i in items] + ["Aucun élément"],
         path=[CONF_ITEMS],
     )
     return config
@@ -220,29 +222,10 @@ async def to_code(config):
     cg.add(var.set_screen_timeout(config[CONF_SCREEN_TIMEOUT].total_milliseconds))
 
     view = config[CONF_VIEW]
-    cg.add(
-        var.set_view(
-            await _widget_ref(view[CONF_HEADER]),
-            await _widget_ref(view[CONF_DISC]),
-            await _widget_ref(view[CONF_ICON]),
-            await _widget_ref(view[CONF_TITLE]),
-            await _widget_ref(view[CONF_PAGER]),
-        )
-    )
-    if state := view.get(CONF_STATE):
-        cg.add(var.set_state_widget(await _widget_ref(state)))
-    if CONF_TOGGLE in view:
-        cg.add(
-            var.set_toggle_widgets(
-                await _widget_ref(view[CONF_TOGGLE]),
-                await _widget_ref(view[CONF_TOGGLE_TEXT]),
-                await _widget_ref(view[CONF_TOGGLE_KNOB]),
-            )
-        )
-    if arc := view.get(CONF_ARC):
-        cg.add(var.set_arc_widget(await _widget_ref(arc)))
+    refs = [await _widget_ref(view[key]) for key in VIEW_WIDGETS]
+    cg.add(var.set_view(cg.StructInitializer(ViewRefs, *zip(VIEW_WIDGETS, refs))))
 
-    # Flatten the tree: node 0 is the implicit root (home screen).
+    # Flatten the tree: node 0 is the implicit root, its children are the rooms.
     next_index = 1
 
     def add_items(items, parent, inherited_color):
@@ -255,7 +238,6 @@ async def to_code(config):
                 var.add_item(
                     parent,
                     item[CONF_TITLE],
-                    item[CONF_TITLE].upper(),
                     item[CONF_ICON],
                     color,
                 )

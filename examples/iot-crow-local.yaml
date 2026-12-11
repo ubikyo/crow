@@ -60,20 +60,16 @@ crow_light:
       entities:
         - name: "Plafonnier"
           entity_id: light.salon_plafonnier
-          icon: mdi:ceiling-light
         - name: "Lampadaire"
           entity_id: light.salon_lampadaire
-          icon: mdi:floor-lamp
           dimmable: true
     - name: "Cuisine"
       icon: mdi:silverware-fork-knife
       entities:
         - name: "Spots"
           entity_id: light.cuisine_spots
-          icon: mdi:light-recessed
     - name: "Chambre"
       icon: mdi:bed
       entities:
         - name: "Lampe de chevet"
           entity_id: switch.chambre_chevet
-          icon: mdi:desk-lamp

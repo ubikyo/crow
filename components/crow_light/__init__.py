@@ -1,10 +1,12 @@
 """Crow - lighting module.
 
-Adds an "Éclairage" category: rooms > lights. Each light shows the state
-confirmed by Home Assistant; a short press sends homeassistant.turn_on /
-turn_off (requires "Allow the device to perform Home Assistant actions" in
+Adds an "Éclairage" device type to each configured room: room > Éclairage >
+lights. Each light shows the state confirmed by Home Assistant (ON / OFF, or
+the brightness); a short press sends homeassistant.turn_on / turn_off (requires "Allow the device to perform Home Assistant actions" in
 the ESPHome integration options).
 """
+
+import logging
 
 import esphome.codegen as cg
 from esphome.components import crow
@@ -23,8 +25,11 @@ CONF_DIMMABLE = "dimmable"
 
 SUPPORTED_DOMAINS = ("light", "switch", "input_boolean")
 
-# Texts rendered by the C++ module (must be compiled into the fonts)
-STATE_TEXTS = ["Éteint", "Indisponible", "ON", "OFF", "100 %", "-"]
+# Small texts rendered by the C++ module (must be compiled into the text fonts).
+# The big values (ON, OFF, --, 0-100%) are in the glyphs of crow_font_value.
+STATE_TEXTS = ["Indisponible"]
+
+_LOGGER = logging.getLogger(__name__)
 
 crow_light_ns = cg.esphome_ns.namespace("crow_light")
 CrowLight = crow_light_ns.class_("CrowLight", cg.Component)
@@ -35,6 +40,14 @@ def light_entity_id(value):
     if value.split(".")[0] not in SUPPORTED_DOMAINS:
         raise cv.Invalid(f"Entity domain must be one of {', '.join(SUPPORTED_DOMAINS)}")
     return value
+
+
+def _ignored_icon(value):
+    _LOGGER.warning(
+        "crow_light: the 'icon' of a light is no longer displayed (device screen "
+        "without icon) and can be removed"
+    )
+    return crow.mdi_icon(value)
 
 
 def _validate_dimmable(config):
@@ -48,8 +61,8 @@ ENTITY_SCHEMA = cv.All(
         {
             cv.Required(CONF_NAME): cv.string_strict,
             cv.Required(CONF_ENTITY_ID): light_entity_id,
-            cv.Optional(CONF_ICON, default="mdi:lightbulb"): crow.mdi_icon,
-            # Short press opens a rotary brightness slider instead of toggling
+            cv.Optional(CONF_ICON): _ignored_icon,  # deprecated, not displayed
+            # Short press opens the brightness adjust mode instead of toggling
             cv.Optional(CONF_DIMMABLE, default=False): cv.boolean,
         }
     ),
@@ -70,7 +83,7 @@ CONFIG_SCHEMA = cv.Schema(
         cv.GenerateID(CONF_CROWPANEL_ID): cv.use_id(crow.CrowComponent),
         cv.Optional(CONF_NAME, default="Éclairage"): cv.string_strict,
         cv.Optional(CONF_ICON, default="mdi:lightbulb"): crow.mdi_icon,
-        cv.Optional(CONF_COLOR, default=0xEAB308): cv.hex_int_range(min=0, max=0xFFFFFF),
+        cv.Optional(CONF_COLOR, default=0xFFA500): cv.hex_int_range(min=0, max=0xFFFFFF),
         cv.Required(CONF_ROOMS): cv.All(cv.ensure_list(ROOM_SCHEMA), cv.Length(min=1)),
     }
 ).extend(cv.COMPONENT_SCHEMA)
@@ -83,7 +96,6 @@ def _final_validate(config):
         icons.append(room[CONF_ICON])
         texts.append(room[CONF_NAME])
         for entity in room[CONF_ENTITIES]:
-            icons.append(entity[CONF_ICON])
             texts.append(entity[CONF_NAME])
     crow.check_glyphs(icons, texts, path=[CONF_ROOMS])
     return config
@@ -102,17 +114,14 @@ async def to_code(config):
     await cg.register_component(var, config)
 
     name = config[CONF_NAME]
-    cg.add(var.set_category(name, name.upper(), config[CONF_ICON], config[CONF_COLOR]))
+    cg.add(var.set_category(name, config[CONF_ICON], config[CONF_COLOR]))
     for room_index, room in enumerate(config[CONF_ROOMS]):
-        room_name = room[CONF_NAME]
-        cg.add(var.add_room(room_name, room_name.upper(), room[CONF_ICON]))
+        cg.add(var.add_room(room[CONF_NAME], room[CONF_ICON]))
         for entity in room[CONF_ENTITIES]:
             cg.add(
                 var.add_light(
                     room_index,
                     entity[CONF_NAME],
-                    entity[CONF_NAME].upper(),
-                    entity[CONF_ICON],
                     entity[CONF_ENTITY_ID],
                     entity[CONF_DIMMABLE],
                 )

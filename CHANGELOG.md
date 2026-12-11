@@ -2,6 +2,33 @@
 
 ## [Unreleased]
 
+### Modifié (0.4.0-dev)
+- Navigation par pièce : pièces > types d'équipements (Éclairage, Chauffage…) > équipements.
+  Les pièces des modules et de `crow: items:` sont fusionnées par nom ; `demo_menu.yaml`
+  devient une pièce « Maison » (Chauffage, Alarme).
+- Nouvel écran carrousel : pastille avec le nom de la pièce, icône colorée au centre,
+  icônes précédente / suivante en gris à 80 % (`crow_font_icons_side`), nom en dessous.
+  Disque coloré, pagination et interrupteur graphique supprimés.
+- Fond noir (#000000) comme sur les maquettes ; icônes voisines gris neutre #707070.
+- Écran équipement : grande valeur en Kode Mono (ON vert, OFF gris, pourcentage), nom en
+  dessous, jauge verte 270° de 7 h 30 à 4 h 30 pour les lumières à variation, repère en mode
+  réglage.
+- Moteur : `DeviceView` / `ItemDelegate::view()` remplacent `ItemState`, `ControlView` et
+  `color()` ; `find_or_add_item()` ; vue `pill`, `icon`, `icon_prev`, `icon_next`, `title`,
+  `value`, `name`, `note`, `arc`, `icon_fonts`. Champ `header` des entrées supprimé.
+- `crow_light` : `icon` des lumières ignoré (avertissement), plus affiché.
+
+### Ajouté
+- Police Kode Mono Regular (OFL), version figée.
+
+### Modifié
+- Look and feel aligné sur le NSPanel (thème Unifi) : fond #222E41, surfaces #192230 /
+  #2E3D55, accent orange #FFA500 (interrupteur, curseur, lumière allumée), texte et icônes
+  #5A4013 sur l'accent ; catégories Éclairage #FFA500, Chauffage #EF6C00, Alarme #C00000.
+- Polices : Poppins 400 (libellés) et 600 (titre) à la place de Montserrat ; Manrope 800
+  pour la grande valeur du curseur (nouveau widget `value` de la vue).
+
+
 ### Ajouté
 - Interrupteur graphique ON/OFF sous le titre pour les lumières (état confirmé, grisé
   pendant l'envoi).

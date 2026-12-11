@@ -4,8 +4,9 @@ Télécommande domotique rotative pour Home Assistant, basée sur l'Elecrow
 CrowPanel 2.1" (ESP32-S3, écran rond 480 × 480, molette avec bouton).
 Firmware ESPHome + LVGL ; interface en français, utilisable entièrement à la molette.
 
-> Statut : développement (`0.3.0-dev`). Navigation et éclairage (états Home Assistant,
-> allumage / extinction). Chauffage et alarme : entrées provisoires sans action.
+> Statut : développement (`0.4.0-dev`). Navigation pièce > type d'équipement > équipement ;
+> éclairage (états Home Assistant, allumage / extinction, luminosité). Chauffage et alarme :
+> entrées provisoires sans action.
 
 ## Contenu du dépôt
 
@@ -13,7 +14,7 @@ Firmware ESPHome + LVGL ; interface en français, utilisable entièrement à la 
 |---|---|
 | `packages/crowpanel_2_1.yaml` | Configuration matérielle (écran ST7701S, I2C, PCF8574, molette, rétroéclairage) |
 | `packages/ui/startup.yaml` | Interface LVGL (écran réutilisable) et branchement du moteur `crow` |
-| `packages/ui/demo_menu.yaml` | Entrées provisoires Chauffage / Alarme, en attendant leurs modules |
+| `packages/ui/demo_menu.yaml` | Pièce provisoire « Maison » (Chauffage / Alarme), en attendant leurs modules |
 | `packages/debug.yaml` | Optionnel, développement : mémoire, temps de boucle, durée des rafraîchissements LVGL |
 | `components/crow/` | Composant externe ESPHome : moteur de navigation C++, schéma YAML, table MDI 7.4.47 |
 | `components/crow_light/` | Module éclairage : pièces, lumières, états et commandes Home Assistant |
@@ -53,7 +54,6 @@ crow_light:
       entities:
         - name: "Plafonnier"
           entity_id: light.salon_plafonnier   # vos entités
-          icon: mdi:ceiling-light
 ```
 
 Dans Home Assistant, activer l'option **« Autoriser l'appareil à effectuer des actions
@@ -64,12 +64,24 @@ En production, remplacer `dev` par un tag de version.
 
 ## Navigation
 
+Pièces > types d'équipements (Éclairage, Chauffage, Alarme…) > équipements.
+
+- **Carrousel** (pièces, types) : nom de la pièce dans une pastille en haut (pas de pastille
+  au niveau des pièces), icône colorée au centre, icônes précédente / suivante en gris de
+  part et d'autre (80 %), nom en dessous.
+- **Écran équipement** : grande valeur au centre (ON en vert, OFF en gris, ou pourcentage),
+  nom de l'équipement en dessous ; jauge verte de 270° (de 7 h 30 à 4 h 30) pour les
+  lumières à variation.
+
+Une même pièce déclarée par plusieurs modules (ou dans `crow: items:`) n'apparaît qu'une
+fois : les pièces sont fusionnées par nom.
+
 | Geste | Action |
 |---|---|
 | Rotation horaire / antihoraire | Élément suivant / précédent (en boucle) |
 | Appui court | Entrer dans l'élément sélectionné |
 | Appui long (600 ms) | Retour au niveau précédent |
-| Inactivité 30 s | Retour à l'accueil |
+| Inactivité 30 s | Retour aux pièces |
 | Inactivité 60 s | Extinction du rétroéclairage ; la molette ou le bouton rallume sans exécuter d'action |
 
 La sélection est mémorisée à chaque niveau. Les réglages se surchargent dans le YAML
@@ -85,41 +97,45 @@ crow:
 ```
 
 Les icônes s'écrivent `mdi:<nom>` (Material Design Icons 7.4.47). La compilation échoue
-avec un message explicite si une icône est inconnue ou absente de la police `crow_font_icons`,
+avec un message explicite si une icône est inconnue ou absente des polices `crow_font_icons` /
+`crow_font_icons_side`,
 ou si un caractère d'un titre n'est pas compilé.
 
 ## Éclairage (`crow_light`)
 
-Accueil > Éclairage > pièce > lumière. Chaque lumière affiche l'état **confirmé par Home
-Assistant** avec un interrupteur graphique : disque jaune et interrupteur vert ON, disque
-gris et interrupteur gris OFF, « Indisponible » si l'entité est indisponible ou si Home
-Assistant est déconnecté (commande désactivée). Rien n'est envoyé pendant le défilement.
+Pièce > Éclairage > lumière. Chaque lumière affiche l'état **confirmé par Home Assistant** :
+ON (vert) / OFF (gris), ou le pourcentage pour une lumière à variation ; « -- » et
+« Indisponible » si l'entité est indisponible ou si Home Assistant est déconnecté (commande
+désactivée). La rotation passe d'une lumière à l'autre : rien n'est envoyé pendant le défilement.
 
 - Lumière simple : un appui court envoie `homeassistant.turn_on` / `turn_off` selon l'état
-  confirmé ; l'interrupteur est grisé jusqu'au retour de l'état (5 s au plus).
-- Lumière `dimmable: true` : un appui court ouvre le **curseur rotatif** (arc de 270° sur le
-  bord, pourcentage au centre). Rotation = ±5 % (0 % éteint), envoyé par `light.turn_on`
-  `brightness_pct` quand la molette s'arrête (350 ms) ou toutes les 800 ms pendant la rotation ;
-  appui court = allumer / éteindre ; appui long = retour.
+  confirmé ; la valeur est atténuée jusqu'au retour de l'état (5 s au plus).
+- Lumière `dimmable: true` : pourcentage et jauge verte. Un appui court ouvre le **mode
+  réglage** (un repère apparaît au bout de la jauge) : rotation = ±5 % (0 % éteint), envoyé par
+  `light.turn_on` `brightness_pct` quand la molette s'arrête (350 ms) ou toutes les 800 ms
+  pendant la rotation ; appui court = allumer / éteindre ; appui long = sortie du réglage.
 
 | Option | Défaut | |
 |---|---|---|
-| `name` | `Éclairage` | Nom de la catégorie |
+| `name` | `Éclairage` | Nom du type d'équipement dans chaque pièce |
 | `icon` | `mdi:lightbulb` | |
-| `color` | `0xEAB308` | |
+| `color` | `0xFFA500` | |
 | `rooms[].name` / `icon` | — / `mdi:home` | Pièce |
-| `rooms[].entities[].name` / `entity_id` / `icon` | — / — / `mdi:lightbulb` | Domaines `light`, `switch`, `input_boolean` |
+| `rooms[].entities[].name` / `entity_id` | — | Domaines `light`, `switch`, `input_boolean` (`icon` n'est plus affiché : accepté avec un avertissement) |
 | `rooms[].entities[].dimmable` | `false` | Curseur de luminosité (`light.*` uniquement) |
 
 Icônes déjà compilées : voir `crow_font_icons` dans `packages/ui/startup.yaml`
 (pièces, lampes, chauffage, alarme). Pour une autre icône, la compilation indique la ligne
-à ajouter, par exemple dans le YAML du périphérique :
+à ajouter dans les deux polices d'icônes, par exemple dans le YAML du périphérique :
 
 ```yaml
 font:
   - id: !extend crow_font_icons
     glyphs:
       - "\U000F078F" # mdi-alarm-light
+  - id: !extend crow_font_icons_side
+    glyphs:
+      - "\U000F078F"
 ```
 
 ## Compilation locale (DevContainer)
@@ -134,5 +150,5 @@ Utiliser la même version d'ESPHome que Home Assistant (actuellement 2026.11.2).
 
 ## Licences
 
-Polices : Montserrat (SIL OFL 1.1) et Material Design Icons (Pictogrammers Free License),
+Polices : Poppins, Kode Mono et Manrope (SIL OFL 1.1), Material Design Icons (Pictogrammers Free License),
 voir `assets/fonts/`.
